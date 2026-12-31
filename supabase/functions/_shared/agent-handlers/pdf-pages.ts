@@ -2,6 +2,7 @@
  * Reads the text of one PDF page with the configured vision model.
  * Used by the PDF backfill, the PDF text sample and the style-guide PDF text.
  */
+import type { PdfTextResult, TranscribeReply } from "../agent-contract.ts";
 import { heldBy } from "../agent-requests.ts";
 import { poolFromCentral } from "../central-pool.ts";
 import { err, json } from "../http.ts";
@@ -12,7 +13,7 @@ import { openRouterPdfModel, PdfPageRefusedError, transcribePdfPageAlongRoute, v
 import { serviceClient } from "../service-client.ts";
 import { centralKeyError, loadCentralPopdamKeys } from "../shared-ai-config.ts";
 import type { Json } from "../typed-client.ts";
-import { requireString } from "../validators.ts";
+import { optionalCount, optionalString, optionalText, requireExactString, requireString } from "../validators.ts";
 
 // ── PDF Backfill helpers ──────────────────────────────────────────────────────
 
@@ -58,7 +59,7 @@ export async function handleTranscribePdfPage(body: Record<string, unknown>, age
     return err("PDF transcription requires PDF work this agent is doing now", 409);
   }
   const result = await transcribeConfiguredPdfPage(db, body, sample ? undefined : work.PDF_BACKFILL);
-  return result instanceof Response ? result : json({ ok: true, text: result.text });
+  return result instanceof Response ? result : json<TranscribeReply>({ ok: true, text: result.text });
 }
 
 /** Runs one configured, pooled Meta model on a validated page. 502 = provider or key trouble; anything else is a refusal. */
@@ -92,6 +93,21 @@ export async function transcribeConfiguredPdfPage(
   } catch (error) {
     return err((error as Error).message, error instanceof PdfPageRefusedError ? 403 : 502);
   }
+}
+
+/** What an agent read in one PDF. The name and path are the ones the server gave it, returned unchanged. */
+export function checkedPdfText(r: Record<string, unknown>): Required<PdfTextResult> {
+  return {
+    asset_id: optionalString(r, "asset_id"),
+    filename: requireExactString(r, "filename"),
+    relative_path: requireExactString(r, "relative_path"),
+    extraction_method: requireString(r, "extraction_method"),
+    extracted_text: optionalText(r, "extracted_text"),
+    ocr_engine: optionalString(r, "ocr_engine"),
+    page_count: optionalCount(r, "page_count") || null,
+    char_count: optionalCount(r, "char_count") ?? 0,
+    extraction_error: optionalString(r, "extraction_error"),
+  };
 }
 
 // ── Route: claim-pdf-backfill-batch ──────────────────────────────────────────

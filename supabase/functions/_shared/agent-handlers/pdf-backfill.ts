@@ -1,14 +1,15 @@
 /**
  * Reads the text of product PDFs in batches, and re-reads old ones.
  */
+import type { ClaimPdfBackfillBatchReply, CompletePdfBackfillBatchReply, OkReply, PdfTextResult } from "../agent-contract.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { err, json } from "../http.ts";
 import { isPdfBackfillComplete, isPdfRescanMode, isPdfRescanQuietHour } from "../pdf-backfill-state.ts";
 import { parsePdfSheetFields } from "../pdf-sheet-fields.ts";
 import { serviceClient } from "../service-client.ts";
 import type { Json } from "../typed-client.ts";
-import { optionalString } from "../validators.ts";
-import { isStyleGuideSourcePdfName, savePdfClaim } from "./pdf-pages.ts";
+import { objectList, optionalCount, optionalString } from "../validators.ts";
+import { checkedPdfText, isStyleGuideSourcePdfName, savePdfClaim } from "./pdf-pages.ts";
 import { readRequest } from "./stored-config.ts";
 
 /** Mirror of the PL/pgSQL parse_pdf_files_used — runs in TS to avoid statement timeouts. */
@@ -49,28 +50,36 @@ export async function handleClaimPdfBackfillBatch(agentId: string, agentType: st
   const db = serviceClient();
 
   const bf = await readRequest(db, "PDF_BACKFILL") ?? {};
+  const total = Number(bf.total ?? 0);
 
   if (bf.status !== "running") {
-    return json({ ok: true, assets: [], remaining: 0, total: bf.total ?? 0, status: (bf.status as string) ?? "idle" });
+    return json<ClaimPdfBackfillBatchReply>({ ok: true, assets: [], remaining: 0, total, status: String(bf.status ?? "idle") });
   }
 
   if (isPdfRescanMode(bf)) {
     // Throttle: the nightly grouping job runs at 1:00 AM New York time. The agent's
     // loop exits on a non-running status and the next heartbeat tries again.
     if (isPdfRescanQuietHour(new Date())) {
-      return json({ ok: true, assets: [], remaining: 0, total: bf.total ?? 0, status: "quiet_hours", mode: "indra_rescan" });
+      return json<ClaimPdfBackfillBatchReply>({ ok: true, assets: [], remaining: 0, total, status: "quiet_hours", mode: "indra_rescan" });
     }
     const processed = Number(bf.processed ?? 0);
     const stopAfter = Number(bf.stop_after ?? 0);
     if (stopAfter > 0 && processed >= stopAfter) {
-      return json({ ok: true, assets: [], remaining: 0, total: bf.total ?? 0, status: "stop_after_reached", mode: "indra_rescan" });
+      return json<ClaimPdfBackfillBatchReply>({ ok: true, assets: [], remaining: 0, total, status: "stop_after_reached", mode: "indra_rescan" });
     }
     const limit = stopAfter > 0 ? Math.min(10, stopAfter - processed) : 10;
     const { data: claimed, error: rescanErr } = await db.rpc("claim_pdf_rescan_batch", { p_limit: limit });
     if (rescanErr) return err(`claim_pdf_rescan_batch failed: ${rescanErr.message}`, 500);
     const { data: left, error: leftErr } = await db.rpc("count_pdf_rescan_remaining");
     if (leftErr) return err(`count_pdf_rescan_remaining failed: ${leftErr.message}`, 500);
-    return json({ ok: true, assets: claimed ?? [], remaining: (left as number) ?? 0, total: bf.total ?? 0, status: "running", mode: "indra_rescan" });
+    return json<ClaimPdfBackfillBatchReply>({
+      ok: true,
+      assets: claimed ?? [],
+      remaining: (left as number) ?? 0,
+      total,
+      status: "running",
+      mode: "indra_rescan",
+    });
   }
 
   if (bf.claimed_by_agent_id !== agentId && Number(bf.claim_expires_at_ms) > Date.now()) {
@@ -105,7 +114,7 @@ export async function handleClaimPdfBackfillBatch(agentId: string, agentType: st
       live_current_step: "completed",
     });
     if (refusal) return refusal;
-    return json({ ok: true, assets: [], remaining, total: bf.total ?? 0, status: "completed" });
+    return json<ClaimPdfBackfillBatchReply>({ ok: true, assets: [], remaining, total, status: "completed" });
   }
 
   if (rows.length) {
@@ -120,21 +129,28 @@ export async function handleClaimPdfBackfillBatch(agentId: string, agentType: st
     if (refusal) return refusal;
   }
 
-  return json({
+  return json<ClaimPdfBackfillBatchReply>({
     ok: true,
     assets: rows,
     remaining,
-    total: (bf.total as number) ?? 0,
+    total,
     status: "running",
   });
 }
 
 // ── Route: complete-pdf-backfill-batch ───────────────────────────────────────
 
+type PdfFileResult = Required<PdfTextResult> & { sample_thumbnail_url: string | null; asset_thumbnail_url: string | null };
+
 export async function handleCompletePdfBackfillBatch(body: Record<string, unknown>) {
   const db = serviceClient();
-  const results = (body.results as Record<string, unknown>[]) || [];
-  if (results.length === 0) return json({ ok: true, remaining: 0 });
+  // One bad result refuses the message, before anything is saved.
+  const results = objectList(body, "results").map((r): PdfFileResult => ({
+    ...checkedPdfText(r),
+    sample_thumbnail_url: optionalString(r, "sample_thumbnail_url"),
+    asset_thumbnail_url: optionalString(r, "asset_thumbnail_url"),
+  }));
+  if (results.length === 0) return json<CompletePdfBackfillBatchReply>({ ok: true, remaining: 0 });
 
   if (body.mode === "indra_rescan") {
     if (!isPdfRescanMode(await readRequest(db, "PDF_BACKFILL"))) return err("PDF rescan is not the active mode", 409);
@@ -144,18 +160,10 @@ export async function handleCompletePdfBackfillBatch(body: Record<string, unknow
   let filesUsedAdded = 0;
 
   // 1. Insert into pdf_text_samples (skip assets already there)
-  const sampleRows = results.map((r) => ({
-    asset_id: (r.asset_id as string) || null,
-    filename: r.filename as string,
-    relative_path: r.relative_path as string,
-    extraction_method: r.extraction_method as string,
-    extracted_text: (r.extracted_text as string) || null,
-    page_count: (r.page_count as number) || null,
-    char_count: (r.char_count as number) || 0,
-    extraction_error: (r.extraction_error as string) || null,
-    thumbnail_url: (r.sample_thumbnail_url as string) || null,
+  const sampleRows = results.map(({ sample_thumbnail_url, asset_thumbnail_url: _, ...text }) => ({
+    ...text,
+    thumbnail_url: sample_thumbnail_url,
     sampled_at: new Date().toISOString(),
-    ocr_engine: (r.ocr_engine as string) || null,
   }));
   // Use the same bounded bulk path as the PDF sampler. A direct REST upsert
   // fires the expensive per-row FILES USED parser and can exceed the normal
@@ -174,7 +182,7 @@ export async function handleCompletePdfBackfillBatch(body: Record<string, unknow
   //    20260610070731). The DB trigger enforces this too; we filter here so the
   //    files_used_added counter and the direct insert stay consistent with it.
   const resultsWithText = results.filter(
-    (r) => r.extracted_text && r.asset_id && isStyleGuideSourcePdfName(r.filename as string),
+    (r) => r.extracted_text && r.asset_id && isStyleGuideSourcePdfName(r.filename),
   );
   if (resultsWithText.length > 0) {
     const skuRows = rowOrThrow(
@@ -192,7 +200,7 @@ export async function handleCompletePdfBackfillBatch(body: Record<string, unknow
     for (const r of resultsWithText) {
       const sku = skuMap.get(r.asset_id as string);
       if (!sku) continue;
-      const fileNames = parseFilesUsedFromText(r.extracted_text as string);
+      const fileNames = parseFilesUsedFromText(r.extracted_text ?? "");
       for (const fn of fileNames) {
         filesUsedRows.push({ sku, file_name: fn, source: "pdf_text" });
       }
@@ -215,7 +223,7 @@ export async function handleCompletePdfBackfillBatch(body: Record<string, unknow
   const thumbnailUpdates = results.filter((r) => r.asset_thumbnail_url && r.asset_id);
   const thumbResults = await Promise.all(thumbnailUpdates.map((r) =>
     db.from("assets")
-      .update({ thumbnail_url: r.asset_thumbnail_url as string, thumbnail_error: null })
+      .update({ thumbnail_url: r.asset_thumbnail_url, thumbnail_error: null })
       .eq("id", r.asset_id as string)
       .is("thumbnail_url", null)
   ));
@@ -237,8 +245,7 @@ export async function handleCompletePdfBackfillBatch(body: Record<string, unknow
   // Per-method outcome tallies (deltas for this batch) for the UI summary.
   const statsDelta: Record<string, number> = {};
   for (const r of results) {
-    const method = (r.extraction_method as string) || "unknown";
-    statsDelta[method] = (statsDelta[method] ?? 0) + 1;
+    statsDelta[r.extraction_method] = (statsDelta[r.extraction_method] ?? 0) + 1;
   }
 
   const bfSet: Record<string, unknown> = { last_batch_at: nowIso, remaining };
@@ -257,25 +264,22 @@ export async function handleCompletePdfBackfillBatch(body: Record<string, unknow
   if (bfCfgErr) return err(`PDF_BACKFILL progress update failed: ${bfCfgErr.message}`, 500);
 
   console.log(`[complete-pdf-backfill-batch] committed ${results.length} results, remaining=${remaining}`);
-  return json({ ok: true, remaining });
+  return json<CompletePdfBackfillBatchReply>({ ok: true, remaining });
 }
 
 // Backup, the keep-good-text guard and the designer/files-used writes are one
 // transaction in commit_pdf_rescan_batch.
-async function completePdfRescanBatch(db: ReturnType<typeof serviceClient>, results: Record<string, unknown>[]) {
-  const rows = results.map((r) => {
-    const text = (r.extracted_text as string) || "";
-    return {
-      asset_id: r.asset_id,
-      filename: r.filename,
-      relative_path: r.relative_path,
-      extracted_text: text || null,
-      page_count: r.page_count ?? null,
-      thumbnail_url: r.sample_thumbnail_url ?? null,
-      error: r.extraction_error ?? null,
-      fields: text ? parsePdfSheetFields(text, r.filename as string) : null,
-    };
-  });
+async function completePdfRescanBatch(db: ReturnType<typeof serviceClient>, results: PdfFileResult[]) {
+  const rows = results.map((r) => ({
+    asset_id: r.asset_id,
+    filename: r.filename,
+    relative_path: r.relative_path,
+    extracted_text: r.extracted_text,
+    page_count: r.page_count,
+    thumbnail_url: r.sample_thumbnail_url,
+    error: r.extraction_error,
+    fields: r.extracted_text ? parsePdfSheetFields(r.extracted_text, r.filename) : null,
+  }));
   const { data: committed, error: commitErr } = await db.rpc("commit_pdf_rescan_batch", { p_rows: rows as Json });
   if (commitErr) return err(`commit_pdf_rescan_batch failed: ${commitErr.message}`, 500);
   const stats = (committed ?? {}) as Record<string, number>;
@@ -283,7 +287,7 @@ async function completePdfRescanBatch(db: ReturnType<typeof serviceClient>, resu
   const thumbs = results.filter((r) => r.asset_thumbnail_url && r.asset_id);
   const thumbResults = await Promise.all(thumbs.map((r) =>
     db.from("assets")
-      .update({ thumbnail_url: r.asset_thumbnail_url as string, thumbnail_error: null })
+      .update({ thumbnail_url: r.asset_thumbnail_url, thumbnail_error: null })
       .eq("id", r.asset_id as string)
       .is("thumbnail_url", null)
   ));
@@ -308,17 +312,17 @@ async function completePdfRescanBatch(db: ReturnType<typeof serviceClient>, resu
     p_set: bfSet as Json,
   });
   if (cfgErr) return err(`PDF_BACKFILL progress update failed: ${cfgErr.message}`, 500);
-  return json({ ok: true, remaining });
+  return json<CompletePdfBackfillBatchReply>({ ok: true, remaining });
 }
 
 // ── Route: pdf-backfill-progress ─────────────────────────────────────────────
 
 export async function handlePdfBackfillProgress(body: Record<string, unknown>) {
   const db = serviceClient();
-  const processed = (body.processed as number) ?? 0;
-  const total = (body.total as number) ?? 0;
-  const currentFile = optionalString(body, "current_file") ?? null;
-  const currentStep = optionalString(body, "current_step") ?? null;
+  const processed = optionalCount(body, "processed") ?? 0;
+  const total = optionalCount(body, "total") ?? 0;
+  const currentFile = optionalString(body, "current_file");
+  const currentStep = optionalString(body, "current_step");
 
   // Set-only atomic merge: a whole-object write here would clobber counters that
   // concurrent batch completions just incremented (u2giants/popdam3#218).
@@ -338,5 +342,5 @@ export async function handlePdfBackfillProgress(body: Record<string, unknown>) {
     "PDF_BACKFILL",
   );
 
-  return json({ ok: true });
+  return json<OkReply>({ ok: true });
 }
