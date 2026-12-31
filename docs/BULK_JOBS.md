@@ -115,10 +115,10 @@ Table and functions: [schema](SCHEMA.md#27b-damasset_superseded-2748-owned-by-po
 
 Jobs in the **same lane** are automatically serialized — the runner will not promote a queued job until the running job in that lane finishes or is stopped.
 
-Jobs in **different lanes** may be running at the same time, subject to the conflict map below. A limit says how many of them have a turn at the same moment (`concurrentRunLimit` in `concurrent-run-limit.ts`); the rest take turns. The [owner ruling](decisions/2026-12-25-how-many-jobs-run-together.md) allows up to 4, and up to 20 from 10 PM to 5 AM New York time:
+Jobs in **different lanes** may be running at the same time, subject to the conflict map below. A limit says how many of them have a turn at the same moment (`concurrentRunLimit` in `concurrent-run-limit.ts`); the rest take turns. The [owner ruling](decisions/2026-12-31-four-jobs-day-and-night.md) allows up to 4, day and night:
 
 - **By day:** `WORKER_MAX_CONCURRENT_RUNS`, default 1. Production: 4 since December 26, 2026.
-- **From 10 PM to 5 AM New York time:** `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS`, default the day limit. Production: 1 on December 28, 2026; [#2104](https://github.com/u2giants/popdam3/issues/2104) raises it to 4 after the PopSG tagging run of #2206. When the night ends, each job too many stops after its next saved batch (`tooManyTurns` in `operation-turns.ts`) and goes on when there is room.
+- **From 10 PM to 5 AM New York time:** `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS`, default the day limit. Production: 4 since December 31, 2026, 10:11 AM EST. The setting accepts up to 20, but the ruling allows 4. The PopSG tagging run of #2206 may ask for 1, for that run only. When a limit drops, each job too many stops after its next saved batch (`tooManyTurns` in `operation-turns.ts`) and goes on when there is room.
 
 The worker's `worker: starting` log line shows both limits. Lanes and conflicts keep the real number lower: there are 12 lanes in the worker, and some exclude each other.
 
@@ -154,7 +154,7 @@ Some jobs in *different* lanes write to the same database rows. Running them at 
 | `rebuild-style-groups` ↔ `erp-enrichment`, `reprocess-metadata`, `backfill-sku-names` | The rebuild reads the files' fields and writes the group from them, so it can put an old value back over one the other job just saved, until the next nightly rebuild. **Data integrity risk.** The nightly rebuild waits until the other job has ended. |
 | `relink-orphaned-assets` ↔ `rich-pdf-extract` | The PDF job reads the file's group before its AI call and saves it with the result. A file linked in between keeps its result without a group, so the group never shows it. **Data loss.** |
 
-**Checked and left without a conflict (#2104, December 25, 2026):** every other pair of lanes, in the code and the live database functions and triggers. They write different columns or rows, or the last save wins exactly as when they run one after another. Some lock the same file and group rows in opposite order (`rich-pdf-extract` beside tagging). If Postgres then cancels one request as a deadlock, it undoes all of it, and the worker sends the same request again (`deadlock-retry.ts`).
+**Checked and left without a conflict (#2104, December 25, 2026; the night jobs again on December 31):** every other pair of lanes, in the code and the live database functions and triggers. They write different columns or rows, or the last save wins exactly as when they run one after another. Some lock the same file and group rows in opposite order (`rich-pdf-extract` beside tagging). If Postgres then cancels one request as a deadlock, it undoes all of it, and the worker sends the same request again (`deadlock-retry.ts`).
 
 ### Incident history: ai-tag-* ↔ propagate-group-tags
 
