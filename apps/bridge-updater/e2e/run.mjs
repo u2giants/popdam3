@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, chownSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -125,6 +125,11 @@ writeFileSync(`${PROJECT}/.env`, [
 ].join("\n"));
 
 writeFileSync(`${PROJECT}/docker-compose.yml`, readFileSync(join(REPO, "deploy/synology/docker-compose.yml"), "utf8"));
+// As on the NAS: both files belong to a person, and nobody else may read them.
+for (const file of [".env", "docker-compose.yml"]) {
+  chownSync(`${PROJECT}/${file}`, 1033, 100);
+  chmodSync(`${PROJECT}/${file}`, 0o600);
+}
 
 /** Exactly one bridge, made by the original project, up at the first try. */
 function assertOneBridge() {
@@ -160,6 +165,8 @@ try {
   assertOneBridge();
   assert.ok(!JSON.stringify(inspect("popdam-bridge").Mounts).includes("docker.sock"), "the bridge has no Docker socket");
   assert.ok(run("docker", ["exec", "popdam-bridge", "test", "-e", "/var/run/docker.sock"], { fails: true }));
+  // The updater cannot read the secrets itself and need not: Compose reads them in its one-shot container.
+  assert.ok(run("docker", ["exec", "popdam-bridge-updater", "cat", "/project/.env"], { fails: true }), "the updater cannot read .env");
 
   step("a check finds the next build");
   publish("build-a");
