@@ -168,6 +168,6 @@ pin today; ERP classification and PDF extraction do not (add a sibling
 
 On OpenRouter, a content-filter refusal retries with the refusing host added to `provider.ignore`, up to 8 hosts. A hard provider pin (`allow_fallbacks: false`) is never rerouted.
 
-**Owner rulings** (Albert): 2026-12-01 2:46 PM EST: "turn off the openrouter fallback when the glm subscription is fine, just a little busy. if there's a problem with GLM or our subscription is out of credit then it's ok to move to openrouter." This supersedes the 2026-11-30 3:49 PM EST "Switch to OpenRouter" busy-plan ruling. 2026-11-30 4:34 PM EST (still in force): send sensitive-content refusals to other providers until one accepts.
+**Owner rulings** (Albert; the first is a [standing rule for every application](https://github.com/popcre/ai-devops/blob/main/docs/owner-rulings.md#2026-12-01--glm-only-busy-wait-use-openrouter-when-glm-fails-or-has-no-credit)): 2026-12-01 2:46 PM EST: "turn off the openrouter fallback when the glm subscription is fine, just a little busy. if there's a problem with GLM or our subscription is out of credit then it's ok to move to openrouter." This supersedes the 2026-11-30 3:49 PM EST "Switch to OpenRouter" busy-plan ruling. 2026-11-30 4:34 PM EST (still in force): send sensitive-content refusals to other providers until one accepts.
 
 **Do not change because**: switching a busy plan to OpenRouter, or making 1301 terminal, reverses a direct owner ruling.

@@ -79,7 +79,7 @@ Every automatic path uses one database function, `refresh_style_group_primaries`
 
 The automatic order uses `primary_sort_tier`, a computed column maintained by the `trg_compute_primary_sort_tier` database trigger. The tier is assigned automatically whenever an asset is inserted or updated:
 
-Cover order (owner ruling 2026-11-10): **3-4 view first, then mockup, then COMP**, then art, tech pack, generic artwork, packaging. "Has thumbnail" means a thumbnail exists without a thumbnail error. Matching is on the lowercase filename.
+Cover order ([company rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/digital-assets-and-file-integrity.md#comp-files-imported-automatically-and-their-place-in-the-cover-order), owner ruling 2026-11-10): **3-4 view first, then mockup, then COMP**, then art, tech pack, generic artwork, packaging. "Has thumbnail" means a thumbnail exists without a thumbnail error. Matching is on the lowercase filename.
 
 | Tier | Condition |
 |------|-----------|
