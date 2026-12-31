@@ -38,6 +38,7 @@ function runPoll(name: string, dependencies: Record<string, unknown>) {
   let nextId = 0;
   const timers = new Map<number, { at: number; work: () => Promise<void> }>();
   const context = {
+    performance: { now: () => now },
     stopAcceptingJobs: false,
     auxiliaryWork: 0,
     logger: { debug() {}, error() {}, info() {}, warn() {} },
@@ -56,17 +57,18 @@ function runPoll(name: string, dependencies: Record<string, unknown>) {
   return {
     context,
     time: () => now,
+    spend: (ms: number) => { now += ms; },
     nextDelay: () => nextTimer()[1].at - now,
     async step() {
       const [id, { at, work }] = nextTimer();
       timers.delete(id);
-      now = at;
+      now = Math.max(now, at);
       await work();
     },
   };
 }
 
-function renderServer() {
+function renderServer(latency = 0) {
   const claims: number[] = [];
   const shareChecks: number[] = [];
   const handled: string[] = [];
@@ -94,6 +96,7 @@ function renderServer() {
     api: {
       async claimRender() {
         claims.push(poll.time());
+        poll.spend(latency);
         if (response) await response;
         if (failing) throw new Error("stand-in server unavailable");
         const job = damJob;
@@ -102,6 +105,7 @@ function renderServer() {
       },
       async claimSgRender() {
         claims.push(poll.time());
+        poll.spend(latency);
         const job = sgJob;
         sgJob = null;
         return job;
@@ -205,4 +209,14 @@ test("TIFF date checks wait when empty or failing, drain work immediately, and h
   await poll.step();
   assert.equal(claims, 3);
   assert.equal(poll.nextDelay(), 7_000);
+});
+
+test("two 500ms replies per pass leave time to claim a new PopSG job", async () => {
+  const server = renderServer(500);
+  while (server.claims.length < 16) await server.step();
+  const lastRequest = server.claims.at(-1)!;
+  server.queue("sg", { job_id: "queued", relative_path: "example.ai" });
+  while (!server.handled.length && server.time() <= lastRequest + 15_000) await server.step();
+  assert.deepEqual(server.handled, ["queued"]);
+  assert.ok(server.claims[17] + 500 - lastRequest <= 15_000);
 });

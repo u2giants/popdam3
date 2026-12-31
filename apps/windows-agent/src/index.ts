@@ -749,6 +749,7 @@ function startPolling() {
   shareCheckTimer = setTimeout(checkShareWhileIdle, RENDER_MAX_POLL_MS);
 
   const loop = async () => {
+    const passStarted = performance.now();
     let outcome: "skipped" | "empty" | "work" = "skipped";
     if (!configReceived) {
       logger.debug("Skipping poll — waiting for cloud config (NAS host + Spaces credentials)");
@@ -816,7 +817,12 @@ function startPolling() {
       }
     }
 
-    setTimeout(tick, nextDelay(outcome));
+    const delay = nextDelay(outcome);
+    // Budget for this empty pass and a similar round trip on the next pass.
+    // Never spin after a slow response or shorten the configured busy cadence.
+    const elapsed = performance.now() - passStarted;
+    const budget = Math.max(config.pollIntervalMs, RENDER_MAX_POLL_MS - 2 * elapsed);
+    setTimeout(tick, outcome === "empty" ? Math.min(delay, budget) : delay);
   };
 
   const tick = backgroundCallback("Render polling", loop);
