@@ -1,7 +1,7 @@
 /**
  * Clean-up scans: Illustrator files saved without PDF content, and blank previews.
  */
-import { finishBatch, heldBy } from "../agent-requests.ts";
+import { finishBatch, heldBatch } from "../agent-requests.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { err, json } from "../http.ts";
 import { markAiIgnored } from "../mark-ai-ignored.ts";
@@ -13,11 +13,9 @@ const SENTINEL_TEXT = "This is an Adobe® Illustrator® File that was saved with
 
 export async function handleCompleteAiSentinelScan(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
-  // A late report, or one of another agent, changes nothing.
-  const scan = await heldBy(db, { id: agentId }, "AI_SENTINEL_SCAN");
-  if (!scan) return json({ ok: true });
-
   const results = (body.results as Array<{ asset_id: string; filename: string; relative_path: string; is_sentinel: boolean }>) ?? [];
+  const scan = await heldBatch(db, agentId, "AI_SENTINEL_SCAN", results);
+  if (!scan) return json({ ok: true });
 
   const sentinelFiles = results.filter((r) => r.is_sentinel);
 
@@ -72,11 +70,9 @@ const BLANK_THUMB_BATCH_SIZE_AGENT = 25;
 
 export async function handleCompleteBlankThumbCleanup(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
-  // A late report, or one of another agent, changes nothing.
-  const cleanup = await heldBy(db, { id: agentId }, "BLANK_THUMB_CLEANUP");
-  if (!cleanup) return json({ ok: true });
-
   const results = (body.results as Array<{ asset_id: string; thumbnail_url: string; file_type: string; relative_path: string; is_blank: boolean }>) ?? [];
+  const cleanup = await heldBatch(db, agentId, "BLANK_THUMB_CLEANUP", results);
+  if (!cleanup) return json({ ok: true });
 
   const blankResults = results.filter((r) => r.is_blank);
 
