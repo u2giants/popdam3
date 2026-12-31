@@ -112,6 +112,7 @@ Required columns:
 - Integrity Guard: Add UNIQUE(share_id, relative_path) to the assets table to prevent duplicate ingestion.
 - **File-level classification + facets (2026-07-15):**
   - `content_type text NULL` — CHECK-constrained file kind assigned by image tagging (`source_art`, `style_guide_art`, `tech_pack`, `licensing_sheet`, `product_photo`, … 14 values). shared-db migration `20260714203200`.
+  - **Values not from image tagging (2026-12-30, #2747):** the one-time run `scaledown-pdf-2026-12` filled blank `content_type` / `ai_description` values from PDF text, and in PopSG added `asset_type` tags (source `document_text`) and summaries that only `dam.pdf_answer_loads` holds and search reads. That table records every filled value. To undo the run, call `public.undo_pdf_answers('scaledown-pdf-2026-12')` (service role) until it returns 0; it leaves files tagged since then alone. shared-db migration `20261230170613`.
   - `product_material text[] NULL` / `product_dimensions text NULL` — projected from the SKU group's `rich_metadata` (rich-PDF extraction) onto each member asset for filtering; `product_material` is uppercase-normalized. GIN index `idx_assets_product_material_gin`. shared-db migrations `20260715183000` / `214500`.
 
 Hashing + scan bookkeeping:
