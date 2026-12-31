@@ -7,7 +7,10 @@ import { compressTiff, deleteKeptOriginal, failed, recoverInterrupted, type Tiff
 
 const TIFF_POLL_MS = 10_000;
 
-export async function runTiffJob(job: TiffJob, mountRoot: string): Promise<TiffJobResult> {
+/** Tells the sync that a compressed file changed (#2543); null when no network login is set. */
+export type TellSync = ((relativePath: string) => Promise<void>) | null;
+
+export async function runTiffJob(job: TiffJob, mountRoot: string, tellSync: TellSync = null): Promise<TiffJobResult> {
   if (shouldSkipPath(job.relative_path, logger.warn)) return failed("Skipped: excluded by path filter");
   let filePath: string;
   try {
@@ -20,6 +23,11 @@ export async function runTiffJob(job: TiffJob, mountRoot: string): Promise<TiffJ
   if (job.mode === "delete") return await deleteKeptOriginal(filePath);
   if (job.mode !== "test" && job.mode !== "process") return failed(`Unknown kind of job: ${job.mode}`);
   const result = await compressTiff(filePath, job.mode);
+  if (result.success && tellSync) {
+    // The file itself is right, so the job did not fail. The second server follows at the next save.
+    await tellSync(job.relative_path).catch((e) =>
+      logger.warn("The second file server was not told about a compressed TIFF", { jobId: job.id, error: (e as Error).message }));
+  }
   // This server cannot read a creation date, but a rewrite in place never changes it.
   return result.success && job.file_created_at ? { ...result, new_file_created_at: job.file_created_at } : result;
 }
@@ -34,7 +42,9 @@ export interface TiffQueue {
  * the next claim first asks for a job this agent left unfinished. A result is kept until
  * the server has taken it: without it, the original that a test kept would be forgotten.
  */
-export function createTiffWorker(queue: TiffQueue, mountRoot: () => string, setBusy: (busy: boolean) => void) {
+export function createTiffWorker(
+  queue: TiffQueue, mountRoot: () => string, setBusy: (busy: boolean) => void, tellSync: TellSync = null,
+) {
   let recover = true;
   let unreported: { job: TiffJob; result: TiffJobResult } | null = null;
   return async () => {
@@ -58,7 +68,7 @@ export function createTiffWorker(queue: TiffQueue, mountRoot: () => string, setB
       setBusy(true);
       try {
         logger.info("TIFF job started", { jobId: job.id, mode: job.mode, interrupted: job.interrupted === true });
-        unreported = { job, result: await runTiffJob(job, mountRoot()) };
+        unreported = { job, result: await runTiffJob(job, mountRoot(), tellSync) };
       } finally {
         setBusy(false);
       }

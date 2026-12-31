@@ -70,6 +70,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libvips42 \
     ghostscript \
     graphicsmagick \
+    smbclient \
   && rm -rf /var/lib/apt/lists/*
 
 # Install Docker CLI (no daemon) for self-update support
