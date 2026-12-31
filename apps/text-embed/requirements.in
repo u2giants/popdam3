@@ -4,6 +4,6 @@
 
 fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
-transformers>=5.20.0,<5.21
+transformers>=5.25.0,<5.26
 torch>=2.6.0
 pillow>=10.0.0
