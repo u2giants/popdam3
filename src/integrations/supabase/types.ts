@@ -3090,6 +3090,18 @@ export type Database = {
         Returns: Json
       }
       import_sabr_catalog: { Args: { p_capture: Json }; Returns: Json }
+      merch_value_tree: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          category: string
+          code: string
+          division: string
+          items: number
+          mg_type: string
+          name: string
+          parent: string
+        }[]
+      }
       mg06_site_path: {
         Args: { p_licensor_site: string; p_property_id: string }
         Returns: {
