@@ -183,22 +183,39 @@ Key secrets: `BREVO_API_KEY` (email invites), `OPENROUTER_API_KEY` (AI models), 
 
 ## Bridge Agent (`apps/bridge-agent`)
 
-Configuration comes from the agent's `admin_config` entries (fetched from Supabase on startup via heartbeat) and from environment variables set in the Synology Docker Compose file.
-
-Key env vars (set in `deploy/synology/docker-compose.yml`):
+The agent reads its startup environment and receives cloud configuration by heartbeat. Invalid integer settings use the listed default and are reported at startup. Blank settings use the default.
 
 | Var | Purpose |
 |-----|---------|
-| `SUPABASE_URL` | Supabase project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service-role key for agent API auth |
-| `AGENT_API_KEY` | Pre-shared key (must match `admin_config`) |
-| `POPDAM_UPDATER_DIR` | Bridge: folder shared with the updater container (`request` and `status` inside it). Set in the Compose file |
-| `POPDAM_CONTAINER_NAME` | Updater: name of the bridge container it updates. Set in the Compose file |
-| `POPDAM_IMAGE_TAG` | Injected at Docker build time; shown in heartbeat version info |
-| `POPDAM_BUILD_SHA` | Injected at Docker build time; shown in heartbeat version info |
-| `NAS_MOUNT` | Container-side mount path for NAS volume |
-| `SUPABASE_ANON_KEY` | Optional; enables Realtime watcher for instant scan delivery |
-| `NAS_FILE_ACTIVITY_URL` / `NAS_FILE_ACTIVITY_TOKEN` | Optional fallback for the read-only synology-monitor `nas-api` "saved by" lookup in Older copies. Normally delivered by heartbeat from `admin_config.NAS_FILE_ACTIVITY` (`{url, token}`), which wins. Values are trimmed; blank = off. The token is a secret (1Password `vibe_coding`). |
+| `POPDAM_SERVER_URL` | Preferred server URL. Falls back to `SUPABASE_URL`; one is required. |
+| `SUPABASE_URL` | Fallback server URL. |
+| `AGENT_KEY` | Agent authentication key. Default blank; a persisted key may be loaded. |
+| `AGENT_NAME` | Agent name. Default `bridge-agent`. |
+| `POPDAM_PAIRING_CODE` | One-time pairing code. Falls back to `PAIRING_CODE`, then blank. |
+| `PAIRING_CODE` | Fallback pairing code. Default blank. |
+| `SUPABASE_ANON_KEY` | Optional Realtime watcher key. Blank uses heartbeat-only delivery. |
+| `DO_SPACES_KEY` | Spaces access key. Default blank; heartbeat can supply it. |
+| `DO_SPACES_SECRET` | Spaces secret. Default blank; heartbeat can supply it. |
+| `DO_SPACES_BUCKET` | Spaces bucket. Default `popdam`; heartbeat can supply it. |
+| `DO_SPACES_REGION` | Spaces region. Default `nyc3`; heartbeat can supply it. |
+| `DO_SPACES_ENDPOINT` | Spaces endpoint. Default `https://nyc3.digitaloceanspaces.com`; heartbeat can supply it. |
+| `NAS_CONTAINER_MOUNT_ROOT` | Agent's container-side NAS root. Default `/nas`. |
+| `SCAN_ROOTS` | Comma-separated scan roots. Default blank. |
+| `THUMB_CONCURRENCY` | Thumbnail concurrency. Default 0, range 0–32. The server wins; zero uses the built-in limit of 2 when the server has no value. |
+| `INGEST_BATCH_SIZE` | Ingest batch size. Default 0, range 0–2,000. The server wins; zero uses the built-in size of 100 when the server has no value. |
+| `HEARTBEAT_WATCHDOG_MINUTES` | Watchdog duration. Default and minimum 10 minutes. Finite fractional values of at least 10 are accepted, with no configured maximum. |
+| `NAS_FILE_ACTIVITY_URL` | Read-only saved-by lookup fallback URL. Default blank. The heartbeat's `NAS_FILE_ACTIVITY` wins when both its URL and token are set. |
+| `NAS_FILE_ACTIVITY_TOKEN` | Saved-by lookup fallback token. Default blank. The heartbeat's token wins with its URL. |
+| `POPDAM_UPDATER_DIR` | Shared folder for updater requests and status. Default blank. |
+| `POPDAM_BUILD_SHA` | Build identity fallback, default `unknown`. The image's build information takes precedence. |
+| `POPDAM_IMAGE_TAG` | Image tag fallback, default `unknown`. The image's build information takes precedence. |
+| `POPDAM_DATA_FILE` | Persisted agent configuration file. Overrides the file under `POPDAM_DATA_DIR`. |
+| `POPDAM_DATA_DIR` | Persisted configuration directory. Default `/data`. |
+| `_SAVED_AGENT_ID` | Internal value loaded from persisted pairing data. Default blank. |
+
+The Compose file maps the NAS volume to the container. `NAS_CONTAINER_MOUNT_ROOT` tells the agent where to read it. `SUPABASE_SERVICE_ROLE_KEY` and `AGENT_API_KEY` belong to server-side components.
+
+The shared logger reads `LOG_LEVEL`. The protected self-update path reads `POPDAM_COMPOSE_PATH` and `POPDAM_CONTAINER_NAME`. Shared Indra code reads `INDRA_OCR_PYTHON` when needed. `TENANTS` is checked at startup only to refuse the retired configuration. Test settings stay with their tests.
 
 ---
 
