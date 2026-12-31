@@ -85,6 +85,14 @@ export const config = {
     .map((s) => s.trim())
     .filter(Boolean),
 
+  // Network login for the same folder; without it the second file server is not told about
+  // compressed TIFFs (#2543)
+  networkLogin: {
+    share: optional("NAS_SMB_SHARE", ""),
+    user: optional("NAS_SMB_USER", ""),
+    password: optional("NAS_SMB_PASSWORD", ""),
+  },
+
   // Performance
   thumbConcurrency: optionalInt("THUMB_CONCURRENCY", 0),
   ingestBatchSize: optionalInt("INGEST_BATCH_SIZE", 0),

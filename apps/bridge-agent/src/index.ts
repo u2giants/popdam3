@@ -51,6 +51,7 @@ import { processSiblingScanRequests } from "./handlers/sibling-scan.js";
 import { handlePathTest, handleDirBrowse } from "./handlers/path-tools.js";
 import { handleSnapshotRestore, handleSnapshotVersions } from "./handlers/snapshot-commands.js";
 import { createTiffWorker, startTiffJobs } from "./tiff-jobs.js";
+import { openOverNetwork } from "./sync-notice.js";
 
 // ── State ───────────────────────────────────────────────────────
 
@@ -1842,6 +1843,7 @@ async function main() {
     { claim: async (recover) => isStopping ? null : await api.claimTiffJob(recover), complete: api.completeTiffJob },
     () => cloudMountRoot || config.nasContainerMountRoot,
     (busy) => { isTiffJobRunning = busy; },
+    config.networkLogin.password ? (name) => openOverNetwork(config.networkLogin, name) : null,
   ));
 
   // 4. Graceful shutdown — close Realtime WebSocket so the server-side subscription is

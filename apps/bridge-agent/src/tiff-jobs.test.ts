@@ -50,6 +50,16 @@ test("runs a test job, then removes its kept original", () => inShare(async (roo
   assert.deepEqual(busy, [true, false, true, false]);
 }));
 
+test("tells the sync about a compressed file only, and a refusal does not fail the job", () => inShare(async (root) => {
+  const told: string[] = [];
+  const tell = async (name: string) => { told.push(name); throw new Error("NT_STATUS_LOGON_FAILURE"); };
+  assert.equal((await runTiffJob(job("test"), root, tell)).success, true);
+  assert.deepEqual(told, ["art/sheet.tif"]);
+  assert.equal((await runTiffJob(job("process"), root, tell)).success, false, "already compressed");
+  assert.equal((await runTiffJob(job("delete"), root, tell)).success, true);
+  assert.deepEqual(told, ["art/sheet.tif"]);
+}));
+
 test("an unfinished job is put in order before anything new, until none is left", () => inShare(async (root) => {
   const file = path.join(root, "art", "sheet.tif"), original = await readFile(file);
   await copyFile(file, `${file}.popdam_original.tmp`);
