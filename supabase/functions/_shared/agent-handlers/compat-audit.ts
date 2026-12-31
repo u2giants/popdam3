@@ -1,11 +1,12 @@
 /**
  * The compatibility audit: finds previews made from Illustrator files without PDF content.
  */
+import type { ClearCompatThumbnailsReply, GetCompatAuditBatchReply, MaybeIgnoredReply } from "../agent-contract.ts";
 import { finish, heldBy, progress } from "../agent-requests.ts";
 import { mergeCompatAuditFlagged } from "../compat-audit-preview-merge.ts";
 import { err, json } from "../http.ts";
 import { serviceClient } from "../service-client.ts";
-import { optionalNumber, optionalString } from "../validators.ts";
+import { objectList, optionalCount, optionalString, stringList } from "../validators.ts";
 
 // ── Route: get-compat-audit-batch ────────────────────────────────────
 // Returns a paginated batch of AI assets that have a thumbnail_url set.
@@ -23,7 +24,7 @@ export async function handleGetCompatAuditBatch(body: Record<string, unknown>, a
   // Prefer keyset cursor (after_id) — O(1) with PK index, no timeout at large offsets.
   // Legacy offset still accepted for backward compat with older agent versions.
   const afterId = optionalString(body, "after_id");
-  const legacyOffset = optionalNumber(body, "offset") ?? 0;
+  const legacyOffset = optionalCount(body, "offset") ?? 0;
 
   let query = db
     .from("assets")
@@ -45,7 +46,9 @@ export async function handleGetCompatAuditBatch(body: Record<string, unknown>, a
 
   if (error) return err(error.message, 500);
 
-  return json({ ok: true, assets: data ?? [], batch_size: COMPAT_AUDIT_BATCH_SIZE });
+  // The query leaves out files without a picture.
+  const assets = (data ?? []) as GetCompatAuditBatchReply["assets"];
+  return json<GetCompatAuditBatchReply>({ ok: true, assets, batch_size: COMPAT_AUDIT_BATCH_SIZE });
 }
 
 // ── Route: clear-compat-thumbnails ─────────────────────────────────
@@ -55,10 +58,7 @@ export async function handleGetCompatAuditBatch(body: Record<string, unknown>, a
 
 export async function handleClearCompatThumbnails(body: Record<string, unknown>) {
   const db = serviceClient();
-  const assetIds = body.asset_ids as string[];
-  if (!Array.isArray(assetIds) || assetIds.length === 0) {
-    return json({ ok: true, cleared: 0 });
-  }
+  const assetIds = stringList(body, "asset_ids");
 
   const CHUNK = 200;
   let cleared = 0;
@@ -72,7 +72,7 @@ export async function handleClearCompatThumbnails(body: Record<string, unknown>)
     cleared += chunk.length;
   }
 
-  return json({ ok: true, cleared });
+  return json<ClearCompatThumbnailsReply>({ ok: true, cleared });
 }
 
 // ── Route: update-compat-audit-preview ───────────────────────────────
@@ -84,8 +84,9 @@ async function savePreviewProgress(db: ReturnType<typeof serviceClient>, body: R
   const request = await heldBy(db, { id: agentId }, "COMPAT_AUDIT_PREVIEW");
   if (!request) return null;
   const figures = {
-    scanned: optionalNumber(body, "scanned") ?? 0,
-    flagged: mergeCompatAuditFlagged(request.progress?.flagged, body.flagged),
+    scanned: optionalCount(body, "scanned") ?? 0,
+    // No limit: after failed reports, and from old agents, this is everything found so far.
+    flagged: mergeCompatAuditFlagged(request.progress?.flagged, objectList(body, "flagged", Infinity)),
   };
   await progress(db, request, { id: agentId }, figures);
   return { request, figures };
@@ -93,7 +94,7 @@ async function savePreviewProgress(db: ReturnType<typeof serviceClient>, body: R
 
 export async function handleUpdateCompatAuditPreview(body: Record<string, unknown>, agentId: string) {
   const saved = await savePreviewProgress(serviceClient(), body, agentId);
-  return json(saved ? { ok: true } : { ok: true, ignored: true });
+  return json<MaybeIgnoredReply>(saved ? { ok: true } : { ok: true, ignored: true });
 }
 
 // ── Route: complete-compat-audit-preview ─────────────────────────────
@@ -104,10 +105,10 @@ export async function handleUpdateCompatAuditPreview(body: Record<string, unknow
 export async function handleCompleteCompatAuditPreview(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
   const saved = await savePreviewProgress(db, body, agentId);
-  if (!saved) return json({ ok: true, ignored: true });
+  if (!saved) return json<MaybeIgnoredReply>({ ok: true, ignored: true });
   const error = optionalString(body, "error");
   await finish(db, saved.request, { id: agentId }, error ? { error: error.slice(0, 500) } : { result: saved.figures });
-  return json({ ok: true });
+  return json<MaybeIgnoredReply>({ ok: true });
 }
 
 // ── Route: complete-compat-audit ─────────────────────────────────────
@@ -116,11 +117,11 @@ export async function handleCompleteCompatAuditPreview(body: Record<string, unkn
 export async function handleCompleteCompatAudit(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
   const request = await heldBy(db, { id: agentId }, "COMPAT_AUDIT");
-  if (!request) return json({ ok: true, ignored: true });
-  const figures = { scanned: optionalNumber(body, "scanned") ?? 0, cleared: optionalNumber(body, "cleared") ?? 0 };
+  if (!request) return json<MaybeIgnoredReply>({ ok: true, ignored: true });
+  const figures = { scanned: optionalCount(body, "scanned") ?? 0, cleared: optionalCount(body, "cleared") ?? 0 };
   const error = optionalString(body, "error");
   // What a failed audit already cleared stays visible in its progress.
   if (error) await progress(db, request, { id: agentId }, figures);
   await finish(db, request, { id: agentId }, error ? { error: error.slice(0, 500) } : { result: figures });
-  return json({ ok: true });
+  return json<MaybeIgnoredReply>({ ok: true });
 }

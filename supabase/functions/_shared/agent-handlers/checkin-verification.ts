@@ -1,11 +1,13 @@
 /**
  * Check-in proof: the bridge confirms that a checked-in file reached the file server.
  */
+import type { ClaimCheckinVerificationsReply, ReportCheckinVerificationReply, ReportCheckinVerificationRequest } from "../agent-contract.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { PICTURE_OUT_OF_DATE } from "../hires-backfill.ts";
 import { err, json } from "../http.ts";
 import { serviceClient } from "../service-client.ts";
 import type { Database } from "../typed-client.ts";
+import { optionalCount, optionalString } from "../validators.ts";
 
 type Tables = Database["public"]["Tables"];
 type AssetUpdate = Tables["assets"]["Update"];
@@ -77,13 +79,15 @@ export async function handleClaimCheckinVerifications(body: Record<string, unkno
     };
   });
 
-  return json({ ok: true, items });
+  return json<ClaimCheckinVerificationsReply>({ ok: true, items });
 }
+
+type DiskState = NonNullable<ReportCheckinVerificationRequest["disk_state"]> | "unknown";
 
 export async function handleReportCheckinVerification(body: Record<string, unknown>) {
   const db = serviceClient();
-  const checkoutId = body.checkout_id as string | undefined;
-  const outcome = body.outcome as string | undefined; // verified | not_ready | mismatch | resolved
+  const checkoutId = optionalString(body, "checkout_id");
+  const outcome = optionalString(body, "outcome"); // verified | not_ready | mismatch | resolved
   if (!checkoutId) return err("checkout_id required", 400);
   if (!outcome || !["verified", "not_ready", "mismatch", "resolved"].includes(outcome)) {
     return err("outcome must be one of: verified, not_ready, mismatch, resolved", 400);
@@ -104,7 +108,7 @@ export async function handleReportCheckinVerification(body: Record<string, unkno
   // Only act on checkouts still awaiting verification. If it already moved on
   // (e.g. admin discarded it), this is a harmless no-op for the agent.
   if (checkout.status !== "verifying") {
-    return json({ ok: true, checkout_id: checkoutId, status: checkout.status, noop: true });
+    return json<ReportCheckinVerificationReply>({ ok: true, checkout_id: checkoutId, status: checkout.status, noop: true });
   }
 
   const now = new Date();
@@ -134,8 +138,8 @@ export async function handleReportCheckinVerification(body: Record<string, unkno
   }
 
   if (outcome === "verified") {
-    const finalHash = (body.final_hash as string | null) ?? null;
-    const finalSize = (body.final_size as number | null) ?? null;
+    const finalHash = optionalString(body, "final_hash");
+    const finalSize = optionalCount(body, "final_size");
 
     // Now that the file is confirmed on disk, advance the asset's canonical state. Do it
     // before the checkout is released: once "complete", a repeated report does nothing.
@@ -173,7 +177,7 @@ export async function handleReportCheckinVerification(body: Record<string, unkno
       "the check-in",
     );
 
-    return json({ ok: true, checkout_id: checkoutId, status: "complete" });
+    return json<ReportCheckinVerificationReply>({ ok: true, checkout_id: checkoutId, status: "complete" });
   }
 
   // ── Terminal auto-resolve (past T2) ────────────────────────────────────────
@@ -182,42 +186,44 @@ export async function handleReportCheckinVerification(body: Record<string, unkno
   // into 'error' (outside the one-active-per-asset index) with diagnostics — the
   // asset is freed and the designer's retained snapshot lets them re-check-in.
   if (outcome === "resolved") {
-    const diskState = (body.disk_state as string | undefined) ?? "unknown";
-    const resolutionByState: Record<string, string> = {
+    const reported = optionalString(body, "disk_state");
+    const diskState = (["matches_original", "foreign", "missing"] as const).find((state) => state === reported) ?? "unknown";
+    const resolutionByState: Record<DiskState, string> = {
       matches_original: "unverified_released_original",
       foreign: "unverified_released_foreign",
       missing: "unverified_released_missing",
+      unknown: "unverified_released_unknown",
     };
-    const messageByState: Record<string, string> = {
+    const messageByState: Record<DiskState, string> = {
       matches_original:
         "Check-in could not be confirmed in time; the original file is still in place on the server. Your work is saved locally — please check in again.",
       foreign:
         "Check-in could not be confirmed in time; an unverified file is on the server. An admin has been notified. Your work is saved locally — please check in again.",
       missing: "Check-in could not be confirmed in time; the file never fully arrived. Your work is saved locally — please check in again.",
+      unknown: "Check-in could not be confirmed and the lock was released. Your work is saved locally — please check in again.",
     };
     okOrThrow(
       await db.from("asset_checkouts").update({
         ...deadlineShift,
         status: "error",
         verify_failed_at: (checkout.verify_failed_at as string | null) ?? nowIso,
-        resolution: resolutionByState[diskState] ?? "unverified_released_unknown",
+        resolution: resolutionByState[diskState],
         redrive_requested: false,
-        error_message: messageByState[diskState] ??
-          "Check-in could not be confirmed and the lock was released. Your work is saved locally — please check in again.",
+        error_message: messageByState[diskState],
         verify_error: `auto-resolved: ${diskState}`,
         verify_attempts: (checkout.verify_attempts ?? 0) + 1,
       }).eq("id", checkoutId),
       "the released check-in",
     );
 
-    return json({ ok: true, checkout_id: checkoutId, status: "error", resolution: diskState });
+    return json<ReportCheckinVerificationReply>({ ok: true, checkout_id: checkoutId, status: "error", resolution: diskState });
   }
 
   // ── Still in progress: not_ready (not arrived / wrong size) or mismatch ─────
   // Lock stays held in 'verifying'. Past T1 we flag it and, while re-drives
   // remain, ask the helper to re-upload from its snapshot to self-heal.
   const pastFlag = deadlineAt != null && nowMs > new Date(deadlineAt).getTime();
-  const detail = (body.detail as string | undefined)?.slice(0, 500) ??
+  const detail = optionalString(body, "detail")?.slice(0, 500) ??
     (outcome === "mismatch" ? "On-disk hash did not match the uploaded file" : "File has not fully arrived on the Synology yet");
 
   const update: Tables["asset_checkouts"]["Update"] = {
@@ -239,7 +245,7 @@ export async function handleReportCheckinVerification(body: Record<string, unkno
 
   okOrThrow(await db.from("asset_checkouts").update(update).eq("id", checkoutId), "the check-in status");
 
-  return json({
+  return json<ReportCheckinVerificationReply>({
     ok: true,
     checkout_id: checkoutId,
     status: "verifying",

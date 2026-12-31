@@ -430,7 +430,7 @@ export interface LoadAiIgnoreListReply extends OkReply {
 }
 export interface MarkAiIgnoredRequest {
   relative_path: string;
-  reason: "no_pdf_compat" | "pdf_sibling";
+  reason: "no_pdf_compat" | "pdf_sibling" | "blank_render";
 }
 
 /** Only the listed fields are stored; at least one is needed. */
