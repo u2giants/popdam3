@@ -129,6 +129,16 @@ function world(agent: InstalledAgent["agent"]): FailingDb {
       file_created_at: DATE,
       mode: "test",
     }],
+    style_guide_pdf_text: [{
+      style_guide_file_id: "guide-1",
+      "style_guide_files.is_active": true,
+      status: "extracted",
+      relative_path: "licensor/property/Guide One/page 1.pdf",
+      content_identity: "guide-hash-1",
+      extracted_text: "Synthetic cover",
+      extraction_method: "ocr_text",
+      page_count: 12,
+    }],
     style_guide_crawl_runs: [{ id: "run-1", roots_scanned: ["/mnt/test/guides"], reconcile_requested_at: null }],
   });
   Object.assign(db.rpcs, {
@@ -138,6 +148,7 @@ function world(agent: InstalledAgent["agent"]): FailingDb {
     get_render_z_nas_password: () => "synthetic-value",
     claim_render_jobs: () => db.rows("render_queue"),
     claim_tiff_jobs: () => db.rows("tiff_optimization_queue"),
+    claim_style_guide_pdf_text: () => db.rows("style_guide_pdf_text").filter((row) => row.status === "pending"),
     claim_sg_render_jobs: () => db.rows("style_guide_render_queue"),
     upsert_style_guide_crawl_files: () => [{ id: "00000000-0000-4000-8000-000000000001" }],
     count_style_guide_crawl_seen: () => 1,
@@ -196,6 +207,7 @@ describe.each(INSTALLED_AGENTS)("$agent $version", ({ agent, messages }) => {
         lease_ends_at: new Date(Date.now() + 600_000).toISOString(),
       });
     }
+    if (action === "claim-style-guide-pdf-text") db.rows("admin_config").push({ key: "POPSG_PDF_BACKFILL", value: { status: "running" } });
     if (action === "check-changed") {
       db.tables.assets = [
         known("asset-2", "edited.ai", { quick_hash: "hash-edited", thumbnail_url: "https://example.test/e.jpg" }),

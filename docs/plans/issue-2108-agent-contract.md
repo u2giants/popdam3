@@ -25,7 +25,7 @@ A fresh session starts at the first open row.
 | 2 | Correct the guide | ✅ done | lead-only | [#2465](https://github.com/u2giants/popdam3/pull/2465): the table in `docs/API_CONTRACTS.md` is made from that file; the same test was seen to fail for a missing row |
 | 3 | Use the types on the server | 🔄 in progress | lead-only | TIFF messages: `_shared/agent-handlers/tiff.ts` returns the described replies and checks the fields it stores; tests in `agent-tiff-messages.test.ts`. Next features follow issue 2057 |
 | 4 | Use the types in the agents | ⬜ open | helper-ok | none yet |
-| 5 | Test old agents against the new server | ✅ done | lead-only | `_shared/installed-agents.test.ts` sends the messages of the installed agents (now bridge 1.17.25 and Windows 0.17.7.279) to the real router; breaking the server in 30 ways, one at a time and `config` first, each made a named test fail |
+| 5 | Test old agents against the new server | ✅ done | lead-only | `_shared/installed-agents.test.ts` sends the messages of the installed agents (now bridge 1.17.26 and Windows 0.17.7.282) to the real router; breaking the server in 30 ways, one at a time and `config` first, each made a named test fail |
 | 6 | Remove messages nobody sends | ✅ done | lead-only | All 13 removed: nine in [#2533](https://github.com/u2giants/popdam3/pull/2533) after the [first search](https://github.com/u2giants/popdam3/issues/2108#issuecomment-8070414851), the last four after the [log and source search of December 31, 2026](https://github.com/u2giants/popdam3/issues/2108#issuecomment-8257715016) |
 | 7 | Prove it live | ⬜ open | lead-only | none yet |
 
@@ -231,7 +231,7 @@ Agents call in from outside the server, so their messages are treated as untrust
 
 **Rollback:** Revert the server pull request; it deploys at once. Agents keep their previous version until a new release is published.
 
-**Open questions:** none. On December 25, 2026 the installed agents were bridge 1.17.21 and Windows 0.17.7.275; on December 26, bridge 1.17.25 and Windows 0.17.7.279. The list in `installed-agent-examples.ts` is kept up to date.
+**Open questions:** none. On December 25, 2026 the installed agents were bridge 1.17.21 and Windows 0.17.7.275; on December 26, bridge 1.17.25 and Windows 0.17.7.279; on December 31, bridge 1.17.26 and Windows 0.17.7.282. The list in `installed-agent-examples.ts` is kept up to date.
 
 ## Lead launch prompt
 

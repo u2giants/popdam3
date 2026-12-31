@@ -436,7 +436,35 @@ const WINDOWS_0_17_7_279: InstalledAgent["messages"] = {
   "report that the installer is needed": updateReport("installer_required", "synthetic"),
 };
 
+/** The same messages from a later version that changed none of them. */
+function sameMessages(messages: InstalledAgent["messages"], version: string): InstalledAgent["messages"] {
+  const checkIn = messages["check-in"];
+  return {
+    ...messages,
+    "check-in": { ...checkIn, send: { ...checkIn.send, version_info: { ...checkIn.send.version_info as Json, version } } },
+  };
+}
+
+/** From 0.17.7.281 it asks for the inside pages too, and is told what the cover said. */
+const WINDOWS_0_17_7_282: InstalledAgent["messages"] = {
+  ...sameMessages(WINDOWS_0_17_7_279, "0.17.7.282"),
+  "ask for style guide PDFs to read": {
+    action: "claim-style-guide-pdf-text",
+    send: { agent_id: "agent-1", inside_pages: true },
+    reads: {
+      jobs: [{
+        style_guide_file_id: "guide-1",
+        relative_path: guideFile.relative_path,
+        content_identity: "guide-hash-1",
+        cover: { extracted_text: "Synthetic cover", extraction_method: "ocr_text", page_count: 12 },
+      }],
+    },
+  },
+};
+
 export const INSTALLED_AGENTS: InstalledAgent[] = [
   { agent: "bridge", version: "1.17.25", commit: "51dbee3c1", messages: BRIDGE_1_17_25 },
+  { agent: "bridge", version: "1.17.26", commit: "bf693efeb", messages: sameMessages(BRIDGE_1_17_25, "1.17.26") },
   { agent: "windows-render", version: "0.17.7.279", commit: "3940fe89b", messages: WINDOWS_0_17_7_279 },
+  { agent: "windows-render", version: "0.17.7.282", commit: "f989fb438", messages: WINDOWS_0_17_7_282 },
 ];
