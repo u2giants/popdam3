@@ -119,6 +119,22 @@ No refresh hard-deletes licensing Master Data.
 
 Not included: a Property that is already on, one whose licensor is not settled, and one the licensor lists as not allowed, unless the owner recorded an exception for that exact ID. This ruling is about Properties; who requests product codes is unchanged. Source: `popcre/designflow-backend` `docs/decisions/2026-12-24-request-mg-code-rules.md` (private).
 
+## On the licensor's site and in ColdLion means we have the rights
+
+**Status: Settled. Authority: Albert Hazan, 2026-08-18, 7:55 PM EDT.**
+
+> "if they're available on the licensor's website (via the scrape) and Coldlion, then we have the rights to them. use this same logic for all Property questions going forward"
+
+- A Property that is both in the captured data from its Licensor's own site and in ColdLion is one POP has the rights to. Do not ask Albert or look for paperwork.
+- He said it about Paramount and NBCUniversal questions and applied it to all Property questions.
+- **Being in only one of the two is not covered by this rule.** It is an open question, not proof that POP has no rights.
+
+**These more specific rulings go first:**
+
+- **Disney, Marvel, Lucasfilm / Star Wars:** being in the OPA submissions system is enough by itself. Whether a Property may be used for new work also depends on OPA listing it as compliant. See [OPA submissions presence is authority for entitlement](#opa-submissions-presence-is-authority-for-entitlement).
+- **Warner Bros.:** the signed contract schedule decides. See [Warner Bros. contract entitlement](#warner-bros-contract-entitlement).
+- **A Property the licensor lists as not allowed** is not requested, unless the owner recorded an exception for that exact ID. See [Requesting a Property that is off or missing](#requesting-a-property-that-is-off-or-missing).
+
 ## Warner Bros. contract entitlement
 
 **Status: Settled. Authority: Albert Hazan, 2026-08-23, based on the countersigned Warner Bros. agreement and Amendments 1-3.**

@@ -52,9 +52,28 @@ Evidence: docs/business-rules/tariff-and-hts-classification.md
 
 <!-- kb-decision {"id":"shared-db.coldlion-known-wrong-hts-known-wrong-hts-numbers-stay-in-coldlion","kind":"rule","scope":"coldlion-known-wrong-hts","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/tariff-and-hts-classification.md#known-wrong-hts-numbers-stay-in-coldlion","terms":["wrong HTS number","ColdLion HTS"],"bindings":[],"includes":["The 45 items reviewed in December 2026"],"excludes":["Any other HTS conflict"],"exception_to":[],"supersedes":[]} -->
 
+## Leave brand and character names out of customs-ruling searches
+
+**Status:** Settled (Albert Hazan, chat, 2026-11-23, 10:48 AM EST)
+
+> "absolutely Leave brand and character names out of the ruling search - they don't appear in rulings and have no bearing on a products HTS classification."
+
+- A search of customs rulings describes the physical product, such as what it is and what it is made of. Licensor, Property, brand and character names are left out of the search.
+- **Limit:** this is about the ruling search. Whether an article is festive still depends on the artwork, see [Festive articles](#festive-articles-heading-9505-require-visual-artwork-review).
+
 ## Confidence and questions
 
 If required product facts are missing, the workflow asks a focused question. It must not present medium- or low-confidence output as a completed classification. Human correction remains visible and should improve general reasoning, not create an unexplained one-product exception.
+
+### Fix the system, not 20,000 items one by one
+
+**Status:** Settled (Albert Hazan, chat, 2026-11-06)
+
+> "this is just one small example. i don't want to correct 20,000 items one-by-one. i want the llm to use common sense so i don't have to correct. how do we do that?"
+
+- A wrong or needless customs question is repaired in the classification system, so that similar products are handled too. People are not asked to correct items one by one, and no list of single-item exceptions is built.
+- **Limit:** a person still answers a question about a fact that is really missing, and [Sourcing still reviews duty](#who-owns-duty-and-product-cost-review).
+- **Source:** the exact words and date are in `popcre/designflow-backend` `plan_hts-ruler-and-intake.md` (private), written down by the session he said them to. The original chat was not found when it was looked for on 2026-12-31.
 
 ### The 90% accuracy goal covers every answer
 

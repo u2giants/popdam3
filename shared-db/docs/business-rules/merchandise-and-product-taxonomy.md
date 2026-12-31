@@ -81,7 +81,7 @@ to this system.
 |---|---|---|---|
 | POP | `CW001` | Licensed designs only | Wall Art, Tabletop Decor, Clocks |
 | Spruce Licensed | `SP001` | Licensed designs only | Storage, Workspace, Stationery, Floor Coverings, Garden |
-| Spruce Generic | `EH001` | Generic (non-licensed) designs only | All eight categories |
+| Edge (older text: "Spruce Generic") | `EH001` | Generic (non-licensed) designs only | All eight categories |
 
 **Restated — owner ruling by Albert Hazan, 2026-11-29 8:53 PM EST**, in his words:
 
@@ -98,6 +98,16 @@ printed canvas wall art whose artwork is a growth chart (POP). Its exact Core Pr
 So licensed-versus-generic is decided by the division, and the two licensed
 divisions split the categories between them with no overlap: POP takes the
 three wall/tabletop/clock categories, Spruce Licensed takes the rest.
+
+### Division names staff see: POP, Spruce or Edge
+
+**Settled — owner ruling by Albert Hazan, 2026-12-23, 2:10 PM EST:**
+
+> "we don't have a division named 'Lic'. It has to be either POP, Spruce, or Edge (or any combination of them)"
+
+- Anything staff read names a division POP, Spruce or Edge. Never "Lic", "POP Lic", "Spruce Lic" or "Spruce non-Lic". Those are DesignFlow's old stored labels.
+- POP is `CW001`, Spruce is `SP001` and Edge is `EH001`. The names match ColdLion's own list in [The divisions: four exist, three are ours](erp-orders-and-source-meaning-part-2.md#the-divisions-four-exist-three-are-ours). The pairing with codes is our reading, not Albert's words.
+- The letter code stays the division's identity in data. This rule is about the name shown to people.
 
 ### Countdown and perpetual calendars
 
@@ -175,6 +185,19 @@ Applies to: the `coldlion` landing schema (already compliant — it stores
 `division_code text`), every new ColdLion feed table, and any new cross-system
 contract. Existing legacy columns are not retired by this ruling; they are simply
 not the identity, and nothing new depends on them.
+
+## Who may request an MG code, and the product photo
+
+**Settled — owner rulings by Albert Hazan, 2026-12-15 and 2026-12-23.**
+
+> 2026-12-15, 2:46 PM EST, asked whether licensing staff should be able to open Request MG Code: "no, only Carlos can request an MG Code"
+
+> 2026-12-23, 2:10 PM EST: "when someone sends me a DesignFlow MG code request, i need it accompanied by a photo of the product they need it for."
+
+- Only Carlos requests a new product code. Admins review the request.
+- Every request carries a photo of the product the code is for. A request without one is not ready for review.
+- **Different rule for Properties:** more people may request a licensor Property, see [Requesting a Property that is off or missing](licensing-master-data.md#requesting-a-property-that-is-off-or-missing). That ruling did not change who requests product codes.
+- Changes in ColdLion itself still go through Jamielynn, never through DesignFlow.
 
 ## Division changes the meaning
 <!-- kb-decision {"id":"shared-db.mg-licensed-slot-scope","kind":"rule","scope":"mg-licensed-slot-scope","authority":"owner","date":"2026-11-16","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#division-changes-the-meaning","terms":["ColdLion","MG05","MG06","Licensor","Property","division"],"bindings":[],"includes":["MG05 Licensor and MG06 Property in CW001 and SP001","Same-division parent resolution","Code field as the fact"],"excludes":["Licensor and Property meanings in EH001 or EP001","Cross-division parent links","Display name or royalty code as Licensor evidence"],"exception_to":[],"supersedes":[]} -->

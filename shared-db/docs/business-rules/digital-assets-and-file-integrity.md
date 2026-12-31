@@ -23,6 +23,34 @@ substituting the current time.
 This rule applies to every application, worker, helper, import, and storage move
 that handles business source files. It is not a PopDAM-only programming rule.
 
+## Artwork deleted from the NAS stays in PopDAM
+
+**Status:** Settled (Albert Hazan, chat, 2026-11-19, 12:27 PM EST)
+
+> "artwork deleted from the NAS should not disappear from PopDAM automatically. But there must be a foolproof way to differentiate between 'disappear' and moved. we can't have duplicates"
+
+- **Deleted:** the file is gone and no copy of it is found elsewhere. Its PopDAM record stays.
+- **Moved:** the same file is proven to be at another place. One record follows it, and the old place does not stay behind as a second record.
+- Without that proof the record stays.
+
+## Who may move artwork between products in PopDAM
+
+**Status:** Settled (Albert Hazan, chat, 2026-10-22, 6:35 AM EDT)
+
+> "designers and admins only"
+
+He was asked who may move artwork between products: everyone signed in, PopDAM users only, or designers and admins only. Moving artwork means relinking an image to a different Style Group. The ruling does not limit who may see the artwork.
+
+## COMP files: imported automatically, and their place in the cover order
+
+**Status:** Settled (Albert Hazan, chat, 2026-11-10, 2:19 PM EST)
+
+> "A file with COMP, COMPVIEW, COMP-VIEW or COMP_VIEW in the file name should automatically be imported and it is chosen as the cover image right after '3-4' and 'mockup' files."
+
+- The automatic cover order starts with a "3-4" file, then a mockup, then a COMP file.
+- COMP counts only as its own word in the file name, so "company" is not a COMP file. This is how PopDAM applies the ruling, not Albert's words.
+- **A cover a person chose comes first.** It stays until that file is deleted or leaves the style (Albert Hazan, chat, 2026-12-25: "Yes, keep it"). The automatic order is used only when nobody chose.
+
 ## Tech packs and licensing sheets made before 2020
 
 **Status:** Settled (Albert Hazan, chat, 2026-12-24)
