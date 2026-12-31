@@ -120,7 +120,7 @@ ScaleDown; pHash-only; paid reverse-image; cloud embed primary; single model; pa
 | Search RPC **caller-scoped `auth.client`**; job/admin via `serviceClient` | Access control (Muse 7) |
 | Score formula §8b; UI % = `round(combined*100,1)`; bands tunable | Owner |
 | **Model stamps:** search accepts `p_model_stamps text[]`; normally `[current]`; during re-embed `[current, previous]` until backfill done | Muse 8 / DeepSeek B4 |
-| **Stamp string** built once: `dinov3-vitb16+siglip2-base-patch16+px{input}+{interp}+torch{ver}` stored in `admin_config.IMAGE_SIM_EMBEDDING_MODEL` (+ `IMAGE_SIM_EMBEDDING_MODEL_PREVIOUS`); poller writes that exact string | Muse 9 |
+| **Stamp string** built once: `dinov3-vitb16+siglip2-base-patch16+px{input}+{interp}+torch{ver}` stored in `admin_config.IMAGE_SIM_EMBEDDING_MODEL` (+ `IMAGE_SIM_EMBEDDING_MODEL_PREVIOUS`); poller writes that exact string. **Corrected December 31, 2026 (#2629):** a new torch needs a new stamp only when the vectors change; torch 2.13.0 gives the same vectors and keeps the `torch2.6.0` stamp | Muse 9 |
 | Dual cadence: query jobs 1 s / 1 job/claim / lease 30 s; index 5 s / batch 32 / lease 300 s | Muse 15 |
 | Worker **heartbeat** every 30 s mandatory; edge `unavailable` if all heartbeats stale > 90 s | Muse 6 |
 | Edge actions: `search` (upload), `query-status` (`query_job_id`) | Muse 5 |

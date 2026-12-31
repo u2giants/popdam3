@@ -76,8 +76,8 @@ updates:
         patterns: ["*"]
 
   # Pinned to the environment that embedded the library, so only security fixes
-  # are raised (limit 0). A torch change also needs a re-embed: read the header
-  # of requirements.txt before merging one.
+  # are raised (limit 0). A torch change needs its vectors compared first: read
+  # the header of requirements.txt before merging one.
   - package-ecosystem: pip
     directory: /apps/image-embed-worker
     schedule:
