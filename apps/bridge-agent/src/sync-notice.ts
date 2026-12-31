@@ -32,6 +32,7 @@ export function openOverNetwork(login: NetworkLogin, relativePath: string, progr
     child.on("error", reject);
     child.stdin.on("error", () => {}); // It stopped before reading; "close" has the reason.
     child.on("close", () => {
+      // It says "read/write" for a file this login may only read, too; the artwork share lets it write.
       if (/open file .* for read\/write fnum \d+/.test(out)) resolve();
       else reject(new Error(out.match(/NT_STATUS_\w+/)?.[0] ?? "No answer from the file server"));
     });
