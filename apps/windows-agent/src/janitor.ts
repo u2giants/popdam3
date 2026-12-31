@@ -18,6 +18,7 @@ import { readdir, stat, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { logger } from "./common/logger.js";
+import { backgroundCallback } from "./background-callback";
 
 // ── Configuration ───────────────────────────────────────────────
 
@@ -178,14 +179,14 @@ export function startJanitor(): void {
 
   // Then repeat on interval
   const loop = () => {
-    janitorTimer = setTimeout(async () => {
+    janitorTimer = setTimeout(backgroundCallback("Janitor timer", async () => {
       try {
         await runJanitor();
       } catch (e) {
         logger.error("Janitor: periodic run failed", { error: (e as Error).message });
       }
       loop();
-    }, JANITOR_INTERVAL_MS);
+    }), JANITOR_INTERVAL_MS);
   };
   loop();
 

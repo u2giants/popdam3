@@ -68,7 +68,7 @@ Tagging (#680) stays out of this plan's scope, but shares its database, worker a
 
 ## 1. The ultimate goal
 
-A POP Creations employee types words ("spiderman outdoor mat", "cute yellow
+A POP Creations employee types words ("MV/SP outdoor mat", "cute yellow
 character") or drops a picture into PopDAM or PopSG, and within about three
 seconds sees the right products or style-guide pages first. That keeps being
 true every day, after every nightly rebuild, password change, reboot or bulk
@@ -112,7 +112,7 @@ A Nov 4, 2026 review of every vector effort since August. Findings (plain):
 2. Embeddings never stayed current. The DAM corpus was embedded once by a
    one-off GPU script (Oct 23). The nightly style-group rebuild invalidates
    group vectors; nothing refilled them, so real products vanished from
-   search (#616 Spider-Man coir). The only runner crashed on a rotated DB
+   search (#616 MV/SP coir). The only runner crashed on a rotated DB
    password (Nov 2); the always-on poller had been dead since Oct 29 because
    Windows Task Scheduler's 72-hour limit killed it; its search lane lacked
    grants (#663). PopSG backfill died Oct 28 on claim timeouts and sat with
@@ -227,7 +227,7 @@ select public.image_embed_status();
    the picture leg runs; nobody has a fixed scorecard, so each patch is
    checked on the query that complained.
 6. **Latency.** PopSG broad queries measured 4–12 s against a 3 s target
-   (#706); DAM `spiderman` 5.2 s (#689 comment Nov 4). Cold HNSW scans and
+   (#706); DAM `MV/SP` 5.2 s (#689 comment Nov 4). Cold HNSW scans and
    `ef_search` are the usual cause; keyword-only queries skip HNSW since
    `20261103013924`.
 

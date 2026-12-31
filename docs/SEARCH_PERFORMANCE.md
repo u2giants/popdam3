@@ -107,6 +107,8 @@ Mitigations in place:
   and the Postgres search working set warm. Slow runs never fail the canary — a
   slow warm-up is the very cost being hidden. If all three searches fail (HTTP 5xx
   or no answer), the canary fails and opens the alert issue (#2190).
+- Each copy of the text search service runs one real search on itself every minute,
+  meant to keep its models in memory (#2670). `/health/search` reports the last result.
 - `dam-search-ai` starts the spelling-vocabulary load as soon as a search
   arrives, so it overlaps the catalog checks and embed instead of serializing
   inside that search's spelling step.

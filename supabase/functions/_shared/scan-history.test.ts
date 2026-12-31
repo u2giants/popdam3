@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendScanHistory, buildScanHistoryEntry, isExpiredSiblingScanRow, TERMINAL_SCAN_STATUSES } from "./scan-history.ts";
+import { appendScanHistory, buildScanHistoryEntry, TERMINAL_SCAN_STATUSES } from "./scan-history.ts";
 import { isRevivableRetirement, RETIRED_MISSING_MARKER, RETIRED_STALE_MARKER, revivalSeenAt } from "./stale-asset-retirement.ts";
 
 describe("scan history", () => {
@@ -25,19 +25,6 @@ describe("scan history", () => {
   it("treats completed-with-warnings as a finished run", () => {
     expect(TERMINAL_SCAN_STATUSES.has("completed_with_warnings")).toBe(true);
     expect(TERMINAL_SCAN_STATUSES.has("running")).toBe(false);
-  });
-});
-
-describe("finished sibling-scan requests", () => {
-  const now = Date.parse("2026-11-18T12:00:00Z");
-  it("expire a day after finishing", () => {
-    expect(isExpiredSiblingScanRow({ status: "completed" }, "2026-11-17T11:00:00Z", now)).toBe(true);
-    expect(isExpiredSiblingScanRow({ status: "failed" }, "2026-03-01T00:00:00Z", now)).toBe(true);
-    expect(isExpiredSiblingScanRow({ status: "completed" }, "2026-11-18T11:55:00Z", now)).toBe(false);
-  });
-  it("never expire while waiting or in progress", () => {
-    expect(isExpiredSiblingScanRow({ status: "pending" }, "2026-03-01T00:00:00Z", now)).toBe(false);
-    expect(isExpiredSiblingScanRow({ status: "claimed" }, "2026-03-01T00:00:00Z", now)).toBe(false);
   });
 });
 

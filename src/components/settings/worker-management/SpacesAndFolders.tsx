@@ -146,7 +146,7 @@ function SpacesConfigForm({ config }: { config: ReadyAdminConfig<typeof SPACES_K
 
 // ── Path Test Button ─────────────────────────────────────────────────
 
-export function PathTestButton({ hostPath, mountRoot, scanRoots }: { hostPath: string; mountRoot: string; scanRoots: string[] }) {
+export function PathTestButton({ mountRoot }: { mountRoot: string }) {
   const { call } = useAdminApi();
   const [status, setStatus] = useState<"idle" | "waiting" | "done">("idle");
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
@@ -159,10 +159,9 @@ export function PathTestButton({ hostPath, mountRoot, scanRoots }: { hostPath: s
     const interval = setInterval(async () => {
       pollCount++;
       try {
-        const resp = await call("get-config", { keys: ["PATH_TEST_RESULT"] });
-        const testResult = resp?.config?.PATH_TEST_RESULT?.value ?? resp?.config?.PATH_TEST_RESULT;
-        if (testResult && typeof testResult === "object" && (testResult as Record<string, unknown>).request_id === requestId) {
-          setResult(testResult as Record<string, unknown>);
+        const { result: testResult } = await call("get-path-test-result", { request_id: requestId });
+        if (testResult) {
+          setResult(testResult);
           setStatus("done");
         }
       } catch { /* keep polling */ }
@@ -178,16 +177,12 @@ export function PathTestButton({ hostPath, mountRoot, scanRoots }: { hostPath: s
   }, [status, requestId, call]);
 
   const startTest = async () => {
-    const id = crypto.randomUUID();
-    setRequestId(id);
+    setRequestId(null);
     setResult(null);
     setStatus("waiting");
     try {
-      await call("set-config", {
-        entries: {
-          PATH_TEST_REQUEST: { request_id: id, status: "pending", host_path: hostPath, container_mount_root: mountRoot, scan_roots: scanRoots },
-        },
-      });
+      const { request_id } = await call("request-path-test");
+      setRequestId(request_id);
     } catch (e) {
       setResult({ error: `Failed to send test request: ${e instanceof Error ? e.message : String(e)}` });
       setStatus("done");
@@ -466,7 +461,7 @@ function FolderManagerForm({ config }: { config: ReadyAdminConfig<typeof FOLDER_
               docker-compose: <span className="text-primary">{hostPathValue}:{mountRootValue}:ro</span>
             </div>
           )}
-          <PathTestButton hostPath={hostPathValue} mountRoot={mountRootValue} scanRoots={roots} />
+          <PathTestButton mountRoot={mountRootValue} />
           {pathsDirty && (
             <Button size="sm" onClick={() => savePathsMutation.mutate()} disabled={savePathsMutation.isPending} title={savePathsMutation.isPending ? "Saving…" : undefined}>
               <Save className="h-3.5 w-3.5 mr-1.5" /> Save Mapping

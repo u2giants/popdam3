@@ -37,8 +37,7 @@ production access, no Phase 5 creates, no schedule, no app deployment, no Design
   (38 licensor + 504 property mappings → 271 distinct canonical UUIDs: 19 licensor + 252 property).
   Frozen artifact:
   `docs/verification/coldlion-licensor-property-phase4-20260725/approved-mapping.json`,
-  hash `1230f5a12d0f2a3029f1d3df17fc5b5f`. Explicit exclusions recorded: NASA ×2 (pending), FRIDA
-  KAHLO licensor ×2, ZAG ×2, 12 ColdLion-only properties, 10 canonical-only incl. FRIENDS TV, and
+  hash `1230f5a12d0f2a3029f1d3df17fc5b5f`. Explicit exclusions recorded: NASA ×2 (pending), FR/FK licensor ×2, ZAG ×2, 12 ColdLion-only properties, 10 canonical-only incl. FRIENDS TV, and
   all Phase 5 creates.
 - **Migrations applied to preview (additive):**
   - `20260726030000_coldlion_licensor_property_phase4_link_approved.sql` — `link_approved`:
@@ -120,7 +119,7 @@ New tools (local/dry-run-default; no network in tests):
 ## 6. Exact next steps
 
 1. **Phase 5: do NOT begin.** Ruled NOT NEEDED/BLOCKED — the owner approved zero creates. ZAG
-   licensor, FRIDA KAHLO licensor, and the 12 ColdLion-only properties remain outside canonical
+   licensor, FR/FK licensor, and the 12 ColdLion-only properties remain outside canonical
    unless Albert separately approves specific creates (each property then needs an approved
    `licensor_id` parent first).
 2. **NASA stays pending.** Linking `NA`→`X-NASA` (preserving canonical code `X-NASA`) requires
@@ -170,8 +169,8 @@ New tools (local/dry-run-default; no network in tests):
 - **FRIENDS TV (FR) option 1/2/3:** remain curated/DesignFlow-only (recommended), map to a verified
   ColdLion key, or retire via approved lifecycle change?
 - **Phase 5 creates (currently ruled NOT NEEDED):** does Albert want canonical records for ZAG
-  licensor, FRIDA KAHLO licensor, or any of the 12 ColdLion-only properties (Shrek 5, Peanuts 75th,
-  Cheers, The Exorcist, The Lost Boys, Supergirl Theatrical 2026)? Each property needs an approved
+  licensor, FR/FK licensor, or any of the 12 ColdLion-only properties (NB/55, Peanuts 75th,
+  VM/CHR, WB/EX, The WB/LB, WB/SG Theatrical 2026)? Each property needs an approved
   parent first.
 - **canonical-only review:** confirm the 5 `X-` licensors + 4 properties (ADT, OGW, RS, SFS) remain
   as-is.
@@ -184,7 +183,7 @@ Phase 4 changed later-phase inputs (new schema functions + provenance/link data 
 canonical mutation, no schedule, no production change):
 
 1. **Phase 5** is explicitly ruled NOT NEEDED/BLOCKED (zero creates approved); its candidate set
-   remains the enumerated list (ZAG, FRIDA KAHLO licensor, 12 ColdLion-only properties).
+   remains the enumerated list (ZAG, FR/FK licensor, 12 ColdLion-only properties).
 2. **Phase 6** entry is partially satisfied (Phases 3–5 complete or ruled); its clock still
    requires scheduled ColdLion + DesignFlow runs — none exist yet.
 3. **Phase 7/8 (production cutover/retirement):** ColdLion provenance now exists on preview for

@@ -2,6 +2,7 @@
  * Extracted admin-api handlers for TIFF hygiene operations.
  */
 
+import { cancel, current, enqueue } from "../agent-requests.ts";
 import { err, json } from "../http.ts";
 import { countOrThrow, okOrThrow } from "../db-result.ts";
 import { typedServiceClient as serviceClient } from "../typed-client.ts";
@@ -10,51 +11,19 @@ import { optionalString, requireString } from "../validators.ts";
 // ── trigger-tiff-scan ───────────────────────────────────────────────
 
 export async function handleTriggerTiffScan(userId: string) {
-  const db = serviceClient();
-  const requestId = crypto.randomUUID();
-
-  const { error } = await db.from("admin_config").upsert({
-    key: "TIFF_SCAN_REQUEST",
-    value: {
-      status: "pending",
-      request_id: requestId,
-      requested_by: userId,
-      requested_at: new Date().toISOString(),
-    },
-    updated_at: new Date().toISOString(),
-    updated_by: userId,
-  });
-
-  if (error) return err(error.message, 500);
-  return json({ ok: true, request_id: requestId });
+  const { id } = await enqueue(serviceClient(), "TIFF_SCAN", { requested_by: userId, requested_at: new Date().toISOString() });
+  return json({ ok: true, request_id: id });
 }
 
 // ── refresh-tiff-dates ──────────────────────────────────────────────
 
 export async function handleRefreshTiffDates(body: Record<string, unknown>, userId: string) {
-  const db = serviceClient();
-  const requestId = crypto.randomUUID();
-
   const rawIds = Array.isArray(body.ids) ? body.ids : [];
   const ids = rawIds.filter((v): v is string => typeof v === "string" && v.length > 0);
-
-  const { error } = await db.from("admin_config").upsert({
-    key: "TIFF_REINSPECT_REQUEST",
-    value: {
-      status: "pending",
-      request_id: requestId,
-      requested_by: userId,
-      requested_at: new Date().toISOString(),
-      ids: ids.length > 0 ? ids : null,
-      processed_count: 0,
-      last_id: null,
-    },
-    updated_at: new Date().toISOString(),
-    updated_by: userId,
-  });
-
-  if (error) return err(error.message, 500);
-  return json({ ok: true, request_id: requestId, scope: ids.length > 0 ? "selected" : "all_processed" });
+  const { id, created } = await enqueue(serviceClient(), "TIFF_REINSPECT", { ids, requested_by: userId });
+  // The open request may be about other files, so it must not pass for this one.
+  if (!created) return err("The dates of other TIFF files are still being read. Try again when that is done.", 409);
+  return json({ ok: true, request_id: id, scope: ids.length > 0 ? "selected" : "all_processed" });
 }
 
 // ── list-tiff-files ─────────────────────────────────────────────────
@@ -150,6 +119,10 @@ export async function handleDeleteTiffOriginals(body: Record<string, unknown>) {
 
 export async function handleClearTiffScan() {
   const db = serviceClient();
+  // A scan that still runs would fill the list again.
+  const scan = await current(db, "TIFF_SCAN");
+  if (scan) await cancel(db, scan.id, "The scan list was cleared.");
+
   // A row with a new file size is the only record that an original was replaced,
   // and a rescan keeps that value. A running job may still replace one (#2318).
   const { error } = await db.from("tiff_optimization_queue").delete()
@@ -157,7 +130,5 @@ export async function handleClearTiffScan() {
     .neq("status", "processing");
   if (error) return err(error.message, 500);
 
-  // Also clear scan request
-  okOrThrow(await db.from("admin_config").delete().eq("key", "TIFF_SCAN_REQUEST"), "the scan request");
   return json({ ok: true });
 }

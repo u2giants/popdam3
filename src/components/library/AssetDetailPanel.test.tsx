@@ -75,4 +75,16 @@ describe("AssetDetailPanel file details", () => {
     renderPanel({ stage: null, customer: null, program: null });
     for (const label of ["Stage", "Customer", "Program"]) expect(screen.queryByText(label)).not.toBeInTheDocument();
   });
+
+  it("shows no loose zero for a file without dimensions", () => {
+    for (const over of [{ width: 0, height: 0 }, { width: 0, height: 800 }, { width: 1200, height: 0 }, { width: null, height: null }]) {
+      renderPanel(over);
+      expect(screen.getByText("Size")).toBeInTheDocument();
+      expect(screen.queryByText("Dimensions")).not.toBeInTheDocument();
+      // The stray zero is a bare text node inside the list, so look at the list's own text.
+      const list = screen.getByText("Size").closest("dl")!;
+      expect([...list.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE)).toEqual([]);
+      cleanup();
+    }
+  });
 });

@@ -9,7 +9,7 @@ read-when: deciding where a background or bulk job should run
 
 **Decided:** recorded 2026-07-29 (and in `docs/idiosyncrasies.md`).
 
-**Decision:** every long-running batch or bulk operation is a handler in `apps/worker/src/handlers/` on the Railway worker. Edge functions hold only the registry entry. `supabase/functions/bulk-job-runner` is a deployed no-op, and PopSG file tagging (`tag-popsg-files`) also runs in the worker.
+**Decision:** every long-running batch or bulk operation is a handler in `apps/worker/src/handlers/` on the Railway worker. Edge functions hold only the registry entry. The old `bulk-job-runner` edge function was removed (#2409), and PopSG file tagging (`tag-popsg-files`) also runs in the worker.
 
 **Why:** the large `supabase/functions/` tree makes "where does this job run?" pattern-match to the wrong answer; a session once misattributed a resume cursor to an edge function.
 
@@ -23,5 +23,5 @@ Evidence: docs/decisions/2026-07-29-batch-operations-run-in-railway-worker.md
 
 ## Source
 
-- [docs/idiosyncrasies.md, bulk-job-runner edge function is a deployed no-op](../idiosyncrasies.md#bulk-job-runner-edge-function-is-a-deployed-no-op)
+- [docs/idiosyncrasies.md, bulk-job-runner edge function no longer exists](../idiosyncrasies.md#bulk-job-runner-edge-function-no-longer-exists)
 - private memory note project_batch_ops_live_in_worker (outside this repo)

@@ -81,12 +81,6 @@ export interface PairReply extends OkReply {
   agent_type: AgentType;
 }
 
-/** Old name of `pair`. Its token is a pairing code. */
-export interface BootstrapRequest {
-  bootstrap_token: string;
-  agent_name?: string | null;
-}
-
 // ── Check-in ────────────────────────────────────────────────────────
 
 /** Asks the server to hold back commands during a short maintenance step (Windows only). */
@@ -298,20 +292,6 @@ export interface GetLatestBuildReply extends OkReply {
   published_at: string | null;
   /** Absent when no build is recorded. */
   runtime_id?: string | null;
-}
-
-/** Signed in with the x-deploy-key header. */
-export interface NotifyBuildRequest {
-  agent_type?: string | null;
-  version: string;
-  download_url: string;
-  checksum_sha256?: string | null;
-  installer_url?: string | null;
-  commit_sha?: string | null;
-}
-export interface NotifyBuildReply extends OkReply {
-  config_key: string;
-  version: string;
 }
 
 // ── Scanning and intake ─────────────────────────────────────────────
@@ -782,6 +762,7 @@ export interface CompleteStyleGuideCrawlReply extends OkReply {
 }
 
 export interface ClaimStyleGuidePdfTextRequest {
+  inside_pages?: boolean;
   /** Sent, not read. */
   agent_id?: string;
 }
@@ -793,6 +774,7 @@ export interface ClaimStyleGuidePdfTextReply extends OkReply {
     relative_path: string;
     content_identity: string;
     attempts: number;
+    cover?: { extracted_text: string; extraction_method: string; page_count: number };
   }>;
   /** "running", "completed", "waiting_for_popdam", or the stored status. */
   status: string;
@@ -1009,15 +991,6 @@ export interface CompleteFactoryApprovalFormRequest {
   error?: string | null;
 }
 
-// ── Messages no agent sends ─────────────────────────────────────────
-
-export interface GetScanRootsReply extends OkReply {
-  scan_roots: unknown[];
-}
-export interface TriggerScanReply extends OkReply {
-  request_id: string;
-}
-
 // ── The list ────────────────────────────────────────────────────────
 
 /** A message with nothing in it but its name. */
@@ -1027,11 +1000,9 @@ export type NoFields = Record<never, never>;
 export interface AgentMessages {
   "register": { request: RegisterRequest; reply: RegisterReply };
   "pair": { request: PairRequest; reply: PairReply };
-  "bootstrap": { request: BootstrapRequest; reply: PairReply };
   "heartbeat": { request: HeartbeatRequest; reply: HeartbeatReply };
   "report-update-status": { request: ReportUpdateStatusRequest; reply: OkReply };
   "get-latest-build": { request: GetLatestBuildRequest; reply: GetLatestBuildReply };
-  "notify-build": { request: NotifyBuildRequest; reply: NotifyBuildReply };
   "check-changed": { request: CheckChangedRequest; reply: CheckChangedReply };
   "ingest": { request: IngestRequest; reply: IngestReply };
   "retire-stale-asset": { request: RetireStaleAssetRequest; reply: RetireStaleAssetReply };
@@ -1083,17 +1054,15 @@ export interface AgentMessages {
   "report-checkin-verification": { request: ReportCheckinVerificationRequest; reply: ReportCheckinVerificationReply };
   "claim-factory-approval-forms": { request: ClaimFactoryApprovalFormsRequest; reply: ClaimFactoryApprovalFormsReply };
   "complete-factory-approval-form": { request: CompleteFactoryApprovalFormRequest; reply: OkReply };
-  "get-scan-roots": { request: NoFields; reply: GetScanRootsReply };
-  "trigger-scan": { request: NoFields; reply: TriggerScanReply };
 }
 
 export type AgentAction = keyof AgentMessages;
 
 export interface AgentMessageInfo {
-  /** Who sends it in the present code. "none" = no known caller; an old installed agent still might. */
-  sentBy: "bridge" | "windows" | "both" | "none";
+  /** Who sends it. */
+  sentBy: "bridge" | "windows" | "both";
   /** What the caller must show. "none" for a one-time code or a public answer. */
-  signIn: "agent key" | "deploy key" | "none";
+  signIn: "agent key" | "none";
   /** The server refuses any other agent type with 403. */
   onlyFor?: AgentType;
   purpose: string;
@@ -1103,11 +1072,9 @@ export interface AgentMessageInfo {
 export const AGENT_MESSAGES: Record<AgentAction, AgentMessageInfo> = {
   "register": { sentBy: "both", signIn: "agent key", purpose: "Refresh the agent's own record at start" },
   "pair": { sentBy: "both", signIn: "none", purpose: "Exchange a one-time pairing code for a permanent key" },
-  "bootstrap": { sentBy: "none", signIn: "none", purpose: "Old name of `pair`" },
   "heartbeat": { sentBy: "both", signIn: "agent key", purpose: "Report health; receive settings and commands" },
   "report-update-status": { sentBy: "both", signIn: "agent key", purpose: "Report how a self-update went" },
   "get-latest-build": { sentBy: "windows", signIn: "none", purpose: "Ask for the newest agent build" },
-  "notify-build": { sentBy: "none", signIn: "deploy key", purpose: "Record a new agent build" },
   "check-changed": { sentBy: "bridge", signIn: "agent key", purpose: "Ask which scanned files are new, changed or need a picture" },
   "ingest": { sentBy: "bridge", signIn: "agent key", purpose: "Add, update or move one file" },
   "retire-stale-asset": { sentBy: "bridge", signIn: "agent key", purpose: "Hide a duplicate record whose file is gone" },
@@ -1179,6 +1146,4 @@ export const AGENT_MESSAGES: Record<AgentAction, AgentMessageInfo> = {
     onlyFor: "windows-render",
     purpose: "Report what a form says",
   },
-  "get-scan-roots": { sentBy: "none", signIn: "agent key", purpose: "Read the scan folders in the agent's record" },
-  "trigger-scan": { sentBy: "none", signIn: "agent key", purpose: "Ask for a scan" },
 };

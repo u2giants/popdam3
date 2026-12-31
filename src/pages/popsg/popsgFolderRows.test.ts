@@ -42,4 +42,13 @@ describe("fetchAllPopSGFolderRows (#1103)", () => {
     const fetchPage = async () => ({ data: null, error: new Error("timeout") });
     await expect(fetchAllPopSGFolderRows(fetchPage, 500)).rejects.toThrow("timeout");
   });
+
+  it("keeps a structured query failure's message and details", async () => {
+    const cause = { message: "lookup failed", code: "fixture" };
+    const fetchPage = async () => ({ data: null, error: cause });
+    await expect(fetchAllPopSGFolderRows(fetchPage, 500)).rejects.toMatchObject({
+      message: cause.message,
+      cause,
+    });
+  });
 });

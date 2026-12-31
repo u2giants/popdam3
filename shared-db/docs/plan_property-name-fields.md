@@ -19,7 +19,7 @@ Handoff registering this plan: `HANDOFF.d/2026-11-13T1840Z-edge-dev3-claude-prop
 | 2. Fill the licensor-name field from the scrape link automatically | ✅ live in production 2026-11-15 (PR #6280 ) | row trigger + statement triggers on plm.opa_property / plm.pmt_trackerplus_submission_property; byte-exact test |
 | 3. Read-only view combining Coldlion property rows with the four names | ✅ live in production 2026-11-15 (PR #6280 ) | api.property_names; granted to designflow_prod_backend_grants |
 | 4. DesignFlow shows the nickname; item descriptions use the short name | ✅ live on DesignFlow sandbox 2026-11-16 | designflow-backend#416, designflow-frontend#585, designflow-item-master#238 (to develop, DesignFlow PRs are never self-merged) |
-| 5. Live proof | ✅ done 2026-11-16 10:25 AM EST | prod 2026-11-15: ledger 20261113183820, api.property_names 837 rows. Sandbox alsand.designflow.app, Create New Item → Licensor DISNEY → Property dropdown shows "MM Mickey Group" (screenshot on #6269) |
+| 5. Live proof | ✅ done 2026-11-16 10:25 AM EST | prod 2026-11-15: ledger 20261113183820, api.property_names 837 rows. Sandbox alsand.designflow.app, Create New Item → Licensor DISNEY → Property dropdown shows "MM DY/MMF" (screenshot on #6269) |
 
 A fresh session continues at the first row not ✅.
 
@@ -33,10 +33,10 @@ Albert (owner, POP Creations) wants each licensed property to carry four names, 
 
 1. **Coldlion name**: what Coldlion (the ERP) calls it. It arrives through the Coldlion API, as it does today.
 2. **Licensor-submission name**: the name exactly as the licensor's submission site spells it, typos and double spaces included. Automatic AI licensor submissions will type this. It exists only in our database.
-3. **Nickname**: what POP users see, for example "Mickey Group" instead of "Standard Characters".
+3. **Nickname**: what POP users see, for example "DY/MMF" instead of "DY/MMF (OPA 361)".
 4. **Short name**: a shortened form used in item descriptions.
 
-Today the Coldlion name has to serve all four jobs. That fails. For example, Coldlion's "WHERE'S WALLY/WHERE'S WALDO  (CLASSIC) - LITERARY’" can never equal the licensor's own "WHERE'S WALLY/WHERE'S WALDO  (CLASSIC)  - LITERARY", and fuzzy matching was rejected (§7).
+Today the Coldlion name has to serve all four jobs. That fails. For example, Coldlion's "NB/WA  (CLASSIC) - LITERARY’" can never equal the licensor's own "NB/WA  (CLASSIC)  - LITERARY", and fuzzy matching was rejected (§7).
 
 **If a step conflicts with this goal, the goal wins. Stop and flag it in the handoff.** No name may be stored twice.
 
@@ -52,7 +52,7 @@ Today the Coldlion name has to serve all four jobs. That fails. For example, Col
 
 ### 3. What triggered this
 
-On 2026-11-13, while fixing Where's Wally, Albert ruled out fuzzy matching and asked for separate fields instead. He then asked for a check that none of them already exists elsewhere, with all four kept "in one place".
+On 2026-11-13, while fixing NB/WA, Albert ruled out fuzzy matching and asked for separate fields instead. He then asked for a check that none of them already exists elsewhere, with all four kept "in one place".
 
 ### 4. Scope
 
@@ -104,7 +104,7 @@ Net result: two real additions (the short name, plus the licensor link and name 
 ### 7. Rejected approaches
 
 - **Fuzzy matching licensor names.** Rejected by Albert on 2026-11-13. A 2026-10-11 licensing rule also says similar names are never a mapping.
-- **Asking Coldlion to fix Where's Wally to match the licensor.** Unnecessary once field 2 exists.
+- **Asking Coldlion to fix NB/WA to match the licensor.** Unnecessary once field 2 exists.
 - **Putting the columns on `dflow_prod."merchGroup"`.** That table repeats each property once per division and mixes all merch-group types, so every name would be stored three times beside unrelated groups. It is also DesignFlow-only, while submissions and other apps need the names. `core.property` is the single per-property row. DesignFlow reads the names from it (Step 3).
 - **Storing names in `core.property_alias`.** It is a many-alias search table with certification rules, not one named field per role.
 - **Keeping the link in `metadata` JSON.** It is invisible, unvalidated, and two different shapes already exist.

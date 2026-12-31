@@ -442,12 +442,12 @@ three-level limit.
 
 Example:
 
-`Disney/Princess/Ariel/Holiday 2026/Packaging/Patterns/Floral/file.ai`
+`DYPN/Ariel/Holiday 2026/Packaging/Patterns/Floral/file.ai`
 
 Expected tags:
 
 - `disney` (`licensor`)
-- `disney princess` or the canonical property name (`property`)
+- `DY/PN` or the canonical property name (`property`)
 - `ariel` (`character`)
 - `christmas` or `holiday`, depending on taxonomy (`occasion`)
 - `2026` (`year`)

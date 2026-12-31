@@ -13,7 +13,7 @@
 
 import { err, json } from "../http.ts";
 import { countOrThrow, okOrThrow, rowOrThrow } from "../db-result.ts";
-import { current } from "../agent-requests.ts";
+import { asScan, current, enqueue } from "../agent-requests.ts";
 import { serviceClient } from "../service-client.ts";
 import { credentialsFromConfig, deleteSpacesObjects } from "../spaces-delete.ts";
 import { requireBridgeLatest } from "../bridge-version.ts";
@@ -32,7 +32,7 @@ const SENTINEL_PHRASE = "This is an Adobe® Illustrator® File that was saved wi
 export async function handleGetAiSentinelStatus() {
   const db = serviceClient();
   try {
-    const [statsRes, logRes, pendingRes, scanReqRes] = await Promise.all([
+    const [statsRes, logRes, pendingRes, scanRequest] = await Promise.all([
       db.rpc("get_ai_sentinel_stats"),
       db
         .from("ai_sentinel_cleanup_log")
@@ -47,7 +47,7 @@ export async function handleGetAiSentinelStatus() {
         .eq("extracted_text", SENTINEL_PHRASE)
         .eq("assets.is_deleted", false)
         .limit(200),
-      db.from("admin_config").select("value").eq("key", "AI_SENTINEL_SCAN_REQUEST").maybeSingle(),
+      current(db, "AI_SENTINEL_SCAN"),
     ]);
 
     if (statsRes.error) throw new Error(`Stats RPC failed: ${statsRes.error.message}`);
@@ -101,14 +101,12 @@ export async function handleGetAiSentinelStatus() {
       };
     });
 
-    const scanRequest = (rowOrThrow(scanReqRes, "the scan request")?.value as Record<string, unknown>) ?? null;
-
     return json({
       ok: true,
       stats: statsRes.data,
       pending_files: pendingFiles,
       recent_log: rowOrThrow(logRes, "the clean-up log") ?? [],
-      scan_request: scanRequest,
+      scan_request: asScan(scanRequest),
     });
   } catch (e) {
     return err((e as Error).message, 500);
@@ -278,29 +276,18 @@ export async function handleTriggerAiSentinelScan(body: Record<string, unknown>)
   if (!firstBatch || firstBatch.length === 0) return err("No .ai assets found", 404);
 
   const lastId = firstBatch[firstBatch.length - 1].id as string;
-  const nowIso = new Date().toISOString();
 
-  // Use the dedicated fast-path: heartbeat reads batch + dispatches trigger_ai_sentinel_scan
-  // to the bridge which runs a 64KB header check (runAiSentinelScan) per asset.
-  // complete-ai-sentinel-scan advances the batch until target is met or all assets processed.
-  okOrThrow(
-    await db.from("admin_config").upsert({
-      key: "AI_SENTINEL_SCAN_REQUEST",
-      value: {
-        status: "scanning",
-        target,
-        batch_size: AI_SENTINEL_BATCH_SIZE,
-        found: 0,
-        processed: 0,
-        total_ai: totalAi,
-        batch: firstBatch,
-        last_id: lastId,
-        started_at: nowIso,
-      },
-      updated_at: nowIso,
-    }),
-    "the scan request",
-  );
+  // The bridge checks the first 64 KB of each file. complete-ai-sentinel-scan asks for
+  // the next batch until all files are done.
+  await enqueue(db, "AI_SENTINEL_SCAN", {
+    batch_size: AI_SENTINEL_BATCH_SIZE,
+    found: 0,
+    processed: 0,
+    total_ai: totalAi || 999_999,
+    batch: firstBatch,
+    last_id: lastId,
+    started_at: new Date().toISOString(),
+  });
 
   return json({ ok: true, total_ai: totalAi, batch_size: AI_SENTINEL_BATCH_SIZE, target });
 }
@@ -335,33 +322,20 @@ export async function handleTriggerBlankThumbCleanup() {
   if (!firstBatch || firstBatch.length === 0) return err("No assets with thumbnails found", 404);
 
   const lastId = firstBatch[firstBatch.length - 1].id as string;
-  const nowIso = new Date().toISOString();
 
-  okOrThrow(
-    await db.from("admin_config").upsert({
-      key: "BLANK_THUMB_CLEANUP_REQUEST",
-      value: {
-        status: "scanning",
-        total,
-        processed: 0,
-        cleaned: 0,
-        batch: firstBatch,
-        last_id: lastId,
-        started_at: nowIso,
-      },
-      updated_at: nowIso,
-    }),
-    "the clean-up request",
-  );
+  // complete-blank-thumb-cleanup asks for the next batch until all pictures are checked.
+  await enqueue(db, "BLANK_THUMB_CLEANUP", {
+    total,
+    processed: 0,
+    cleaned: 0,
+    batch: firstBatch,
+    last_id: lastId,
+    started_at: new Date().toISOString(),
+  });
 
   return json({ ok: true, total, batch_size: BLANK_THUMB_BATCH_SIZE });
 }
 
 export async function handleGetBlankThumbCleanupStatus() {
-  const db = serviceClient();
-  const data = rowOrThrow(
-    await db.from("admin_config").select("value").eq("key", "BLANK_THUMB_CLEANUP_REQUEST").maybeSingle(),
-    "the clean-up request",
-  );
-  return json({ ok: true, cleanup: data?.value ?? null });
+  return json({ ok: true, cleanup: asScan(await current(serviceClient(), "BLANK_THUMB_CLEANUP")) });
 }

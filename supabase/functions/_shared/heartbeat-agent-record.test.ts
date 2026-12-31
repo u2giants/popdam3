@@ -11,7 +11,6 @@ const windowsReport = {
   log_tail: ["line"],
   ocr_indra: { state: "ready" },
 };
-const pendingScan = { SCAN_REQUEST: { request_id: "scan-1", status: "pending" } };
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -99,15 +98,23 @@ describe("heartbeat and the agent status record", () => {
     expect(next.record.force_restart).toBe(false);
   });
 
-  it("starts a requested scan and clears an old abort flag", async () => {
-    const { response, record } = await run({}, "bridge", pendingScan, { stored: { ...idle, scan_abort: true } });
-    expect(response.commands).toMatchObject({ force_scan: true, scan_session_id: "scan-1" });
-    expect(record.scan_abort).toBe(false);
+  it("starts a requested scan, but not on a stopped agent or while it scans already", async () => {
+    const commands = async (stored: Record<string, unknown>, progress: Record<string, unknown> = {}) =>
+      (await run({}, "bridge", { SCAN_PROGRESS: progress }, { scan: "scan-1", stored: { ...idle, ...stored } })).response.commands;
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const started = { force_scan: true, scan_session_id: "scan-1" };
+    const waits = { force_scan: false, scan_session_id: null };
+    expect(await commands({})).toMatchObject(started);
+    expect(await commands({ scan_abort: true, force_stop: true })).toMatchObject({ ...waits, abort_scan: true });
+    expect(await commands({}, { status: "running", updated_at: ago(1) })).toMatchObject(waits);
+    expect(await commands({}, { status: "running", updated_at: ago(4) })).toMatchObject(started);
+    expect(await commands({}, { status: "completed", updated_at: ago(1) })).toMatchObject(started);
   });
 
   it("a Stop pressed while a scan is being started survives", async () => {
-    const { response, record } = await run({}, "bridge", pendingScan, {
-      stored: { ...idle, scan_abort: true },
+    const { response, record } = await run({}, "bridge", {}, {
+      scan: "scan-1",
+      stored: { ...idle, trigger_update: true },
       afterWrite: (n, stored) => {
         if (n === 1) Object.assign(stored, { scan_abort: true, force_stop: true });
       },

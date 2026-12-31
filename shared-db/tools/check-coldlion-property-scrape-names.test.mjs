@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scrapedSubmissionsSql, buildSql, parseResult, summarize } from "./check-coldlion-property-scrape-names.mjs";
+import { scrapedSubmissionsSql, buildSql, parseResult, readRows, summarize } from "./check-coldlion-property-scrape-names.mjs";
 
 const DEF = `create or replace function api.db_data_admin_scraped_source_inventory(...)
 begin
@@ -25,12 +25,25 @@ test("extractor fails closed when anchors or argument-free CTEs are missing", ()
   assert.throws(() => scrapedSubmissionsSql(DEF.replace("select 1", "select p_cursor")), /function arguments/);
 });
 
-test("parseResult accepts CLI array and envelope forms", () => {
-  assert.deepEqual(parseResult('[{"result":{"a":1}}]'), { a: 1 });
-  assert.deepEqual(parseResult('{"rows":[{"result":"{\\"a\\":2}"}]}'), { a: 2 });
-  assert.throws(() => parseResult("[]"), /no result row/);
+test("parseResult reads the result column, decoded or as JSON text", () => {
+  assert.deepEqual(parseResult([{ result: { a: 1 } }]), { a: 1 });
+  assert.deepEqual(parseResult([{ result: '{"a":2}' }]), { a: 2 });
+  assert.throws(() => parseResult([]), /no result row/);
   // The deployed function definition is plain text, not JSON (first live run, 2026-10-27).
-  assert.equal(parseResult('[{"result":"CREATE OR REPLACE FUNCTION x"}]', { raw: true }), "CREATE OR REPLACE FUNCTION x");
+  assert.equal(parseResult([{ result: "CREATE OR REPLACE FUNCTION x" }], { raw: true }), "CREATE OR REPLACE FUNCTION x");
+});
+
+test("readRows asks for a read-only statement and fails closed (#8441)", async () => {
+  const env = { PRODUCTION_PROJECT_REF: "abcdefghijklmnopqrst", SUPABASE_ACCESS_TOKEN: "test-token" };
+  let sent;
+  const answer = (status, body) => async (url, init) => { sent = { url, ...JSON.parse(init.body) }; return new Response(JSON.stringify(body), { status }); };
+  assert.deepEqual(await readRows("select 1", { env, fetchImpl: answer(201, [{ result: 1 }]) }), [{ result: 1 }]);
+  assert.match(sent.url, /\/projects\/abcdefghijklmnopqrst\/database\/query$/);
+  assert.equal(sent.read_only, true);
+  await assert.rejects(readRows("select 1", { env, fetchImpl: answer(403, {}) }), /answered 403/);
+  await assert.rejects(readRows("select 1", { env, fetchImpl: answer(200, { message: "x" }) }), /no rows array/);
+  await assert.rejects(readRows("select 1", { env: { ...env, PRODUCTION_PROJECT_REF: "" } }), /not a project reference/);
+  await assert.rejects(readRows("select 1", { env: { ...env, SUPABASE_ACCESS_TOKEN: "" } }), /not set/);
 });
 
 test("summarize counts and reports codes, never names", () => {

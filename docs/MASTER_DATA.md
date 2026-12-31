@@ -180,7 +180,8 @@ canonical item links. A pre-refresh database backup was taken before replacement
   does not reload again for its own live message. A hidden tab reloads when it is looked at again. The sheet also reloads
   once after a lost live connection returns, and when someone comes back to a
   sheet that was closed, because only the open sheet is listened to. Otherwise
-  returning to the browser tab within 5 minutes downloads nothing
+  returning to the browser tab within 5 minutes reuses the sheet rows.
+  The row count and small lookup lists may still refresh
   ([#2211](https://github.com/u2giants/popdam3/issues/2211)).
 - Grid pagination defaults to 1,500 rows per page, with 500 and 1,000 row options.
 - The current deployed Master Data page requests a 1,500-row first wave (a
@@ -260,9 +261,9 @@ After approving/dismissing a value, the UI removes it immediately from the dropd
 
 ## Source authority
 
-Owner ruling, Albert Hazan, 2026-11-01: "DC and Harry Potter were not left out. they used to (Wrongly) be listed as their own licensors. that was wrong, they are properties under Warner Bros, which is how it is now."
+Owner ruling, Albert Hazan, 2026-11-01: "DC and WB/HP were not left out. they used to (Wrongly) be listed as their own licensors. that was wrong, they are properties under Warner Bros, which is how it is now."
 
-DC and Harry Potter are properties under the Warner Bros licensor (`WB`), never licensors. Character and property work resolves them through the Warner scrape. A `DC` or `HP` SKU code, or a `DC`/`HP` row in `core.licensor`, does not make either one a licensor.
+DC and WB/HP are properties under the Warner Bros licensor (`WB`), never licensors. Character and property work resolves them through the Warner scrape. A `DC` or `HP` SKU code, or a `DC`/`HP` row in `core.licensor`, does not make either one a licensor.
 
 Live data as of 2026-11-01 7:35 AM EST had not caught up: `core.licensor` still held active `DC` (14 properties, 557 style groups) and `HP` (12 properties, 179 style groups) rows with no characters. Re-measure before relying on these rows.
 
@@ -309,8 +310,8 @@ MG01 -> MG02 -> MG03 -> Licensor + Property -> Art Description -> Size
 
 Examples:
 
-- `Printed Glass Shadowbox Marvel Spider-Man Building Hopping 16x20" x1.2"`
-- `PE Rattan 2-Tier Wall Shelf Disney Princess Floral Icons 12x16"`
+- `Printed Glass Shadowbox Marvel MV/SP Building Hopping 16x20" x1.2"`
+- `PE Rattan 2-Tier Wall Shelf DY/PN Floral Icons 12x16"`
 - `Coir Doormat Coca-Cola Classic Logo 18x30"`
 
 Picker sources:

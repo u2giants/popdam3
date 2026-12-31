@@ -328,7 +328,9 @@ test("readColdlionApiKey throws when no key AND op is unresolvable (missing-key 
   const { readColdlionApiKey } = await import("./coldlion-sync-common.mjs");
   const origKey = process.env.COLDLION_API_KEY;
   const origPath = process.env.PATH;
+  const origOpKey = process.env.OP_SERVICE_ACCOUNT_TOKEN;
   delete process.env.COLDLION_API_KEY;
+  process.env.OP_SERVICE_ACCOUNT_TOKEN = "fixture-key";
   // Force `op` to be unresolvable so the documented missing-key path is exercised
   // deterministically, independent of whether 1Password CLI is installed.
   process.env.PATH = "";
@@ -338,6 +340,8 @@ test("readColdlionApiKey throws when no key AND op is unresolvable (missing-key 
     if (origKey === undefined) delete process.env.COLDLION_API_KEY;
     else process.env.COLDLION_API_KEY = origKey;
     process.env.PATH = origPath;
+    if (origOpKey === undefined) delete process.env.OP_SERVICE_ACCOUNT_TOKEN;
+    else process.env.OP_SERVICE_ACCOUNT_TOKEN = origOpKey;
   }
 });
 

@@ -7,9 +7,39 @@ import { randomUUID } from "node:crypto";
 
 type Row = Record<string, unknown>;
 
-const AGENT_TYPES: Record<string, string[]> = { PDF_TEXT_SAMPLE: ["bridge", "windows-render"] };
+const AGENT_TYPES: Record<string, string[]> = {
+  PDF_TEXT_SAMPLE: ["bridge", "windows-render"],
+  SNAPSHOT_VERSIONS: ["bridge"],
+  DIR_BROWSE: ["bridge"],
+  PATH_TEST: ["bridge"],
+  COMPAT_AUDIT: ["windows-render"],
+  COMPAT_AUDIT_PREVIEW: ["windows-render"],
+  HYGIENE_SCAN: ["windows-render"],
+  TIFF_SCAN: ["windows-render"],
+  TIFF_REINSPECT: ["windows-render"],
+  AI_SENTINEL_SCAN: ["bridge"],
+  STYLE_GUIDE_CRAWL: ["bridge"],
+  SCAN: ["bridge"],
+  SIBLING_SCAN: ["bridge"],
+  BLANK_THUMB_CLEANUP: ["bridge"],
+  AGENT_UPDATE: ["bridge"],
+  SNAPSHOT_RESTORE: ["bridge"],
+};
+/** Kinds that allow one open request at a time. */
+const SINGLE_OPEN = [
+  "COMPAT_AUDIT",
+  "COMPAT_AUDIT_PREVIEW",
+  "HYGIENE_SCAN",
+  "TIFF_SCAN",
+  "TIFF_REINSPECT",
+  "AI_SENTINEL_SCAN",
+  "BLANK_THUMB_CLEANUP",
+  "STYLE_GUIDE_CRAWL",
+  "SCAN",
+  "AGENT_UPDATE",
+];
 const LEASE_MS = 600_000;
-const MAX_TRIES = 3;
+const maxTries = (kind: unknown) => kind === "AGENT_UPDATE" || kind === "SNAPSHOT_RESTORE" ? 1 : 3;
 
 export function agentRequestRpcs(rows: (table: string) => Row[]): Record<string, (args: Row) => unknown> {
   const requests = () => rows("agent_requests");
@@ -23,6 +53,8 @@ export function agentRequestRpcs(rows: (table: string) => Row[]): Record<string,
   return {
     enqueue_agent_request: (a) => {
       if (!AGENT_TYPES[a.p_kind as string]) throw new Error(`unknown agent request kind ${a.p_kind}`);
+      const open = SINGLE_OPEN.includes(a.p_kind as string) && requests().find((r) => r.kind === a.p_kind && !r.finished_at);
+      if (open) return [{ request_id: open.id, created: false }];
       const id = randomUUID();
       requests().push({
         id,
@@ -46,7 +78,7 @@ export function agentRequestRpcs(rows: (table: string) => Row[]): Record<string,
     claim_agent_requests: (a) => {
       const type = rows("agent_registrations").find((r) => r.id === a.p_agent_id)?.agent_type as string;
       for (const r of requests()) {
-        if (expired(r) && (r.tries as number) >= MAX_TRIES) end(r, "failed", { error: "The agent stopped before finishing, 3 of 3 tries." });
+        if (expired(r) && (r.tries as number) >= maxTries(r.kind)) end(r, "failed", { error: "The agent stopped before finishing, 3 of 3 tries." });
       }
       return (a.p_kinds as string[]).filter((kind) => AGENT_TYPES[kind]?.includes(type)).flatMap((kind) => {
         const ofKind = requests().filter((r) => r.kind === kind);

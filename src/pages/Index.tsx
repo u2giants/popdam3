@@ -29,6 +29,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useWindowWidth } from "@/hooks/use-window-width";
 import { useCompactChrome } from "@/hooks/use-compact-chrome";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { useLinkedAsset, useSupersededLabels } from "@/hooks/useSupersededLabels";
 import { cn } from "@/lib/utils";
 import { useRef } from "react";
 import { effectiveSortField } from "@/lib/library-sort";
@@ -55,6 +56,8 @@ export default function LibraryPage() {
   const [pageSize, setPageSize] = useState(200);
   const [detailGroupId, setDetailGroupId] = useState<string | null>(null);
   const [detailAssetId, setDetailAssetId] = useState<string | null>(null);
+  // A newer version opened from the file panel (#2748); it may not be on this page.
+  const [linkedAssetId, setLinkedAssetId] = useState<string | null>(null);
   const { isAdmin } = useIsAdmin();
 
   // ── Detail panel resize (side-by-side layout only; below 1400px it overlays)
@@ -195,6 +198,7 @@ export default function LibraryPage() {
     queryClient.invalidateQueries({ queryKey: ["ungrouped-asset-count"] });
     queryClient.invalidateQueries({ queryKey: ["total-asset-count"] });
     queryClient.invalidateQueries({ queryKey: ["assets"] });
+    queryClient.invalidateQueries({ queryKey: ["superseded-labels"] });
   }, [queryClient]);
 
   const { data: filteredGroupAssetCount, error: groupAssetCountError } = useStyleGroupAssetCount(
@@ -219,10 +223,20 @@ export default function LibraryPage() {
     [detailGroupId, groups],
   );
 
-  const detailAsset = useMemo(
+  const assetOnPage = useMemo(
     () => (detailAssetId ? assets.find((a) => a.id === detailAssetId) ?? null : null),
     [detailAssetId, assets],
   );
+  const showsLinkedAsset = !!detailAssetId && detailAssetId === linkedAssetId && !assetOnPage;
+  const { data: linkedAsset } = useLinkedAsset(showsLinkedAsset ? linkedAssetId : null);
+  const detailAsset = assetOnPage ?? (showsLinkedAsset ? linkedAsset ?? null : null);
+
+  // Only the file list shows labels here; the file panel asks for its own file.
+  const labelledIds = useMemo(
+    () => (!isGroupsMode && viewMode === "list" ? assets.map((a) => a.id) : []),
+    [isGroupsMode, viewMode, assets],
+  );
+  const { labels: supersededLabels } = useSupersededLabels(labelledIds);
 
   return (
     <div className="flex h-[calc(100vh-var(--pd-header-h))] flex-col">
@@ -335,6 +349,7 @@ export default function LibraryPage() {
               />
             ) : (
               <AssetListView
+                supersededLabels={supersededLabels}
                 assets={assets}
                 selectedIds={selectedIds}
                 onSelect={handleSelect}
@@ -411,6 +426,11 @@ export default function LibraryPage() {
               asset={detailAsset}
               width={panelWidth}
               onClose={() => setDetailAssetId(null)}
+              onOpenAsset={(assetId) => {
+                setLinkedAssetId(assetId);
+                setDetailAssetId(assetId);
+                setSelectedIds(new Set([assetId]));
+              }}
               onOpenGroup={(groupId) => {
                 handleLibraryModeChange("groups");
                 setDetailGroupId(groupId);

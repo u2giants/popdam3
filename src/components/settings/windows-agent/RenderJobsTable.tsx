@@ -309,28 +309,20 @@ export function RenderJobsTable() {
       </CardHeader>
       <CardContent className="space-y-3">
         {/* Compat audit preview results — shown inline when a scan is running or has completed */}
-        {(previewPolling || previewStatus === "completed" || previewStatus === "processing" || previewStatus === "scanning" || previewStatus === "error") && (() => {
-          const claimedAt = previewResult?.claimed_at as string | undefined;
-          const processingMs = claimedAt ? Date.now() - new Date(claimedAt).getTime() : 0;
-          // Only flag as stale during the initial "processing" state (before first batch update).
-          // "scanning" means the agent is actively sending progress — not stale.
-          const isStale = previewStatus === "processing" && processingMs > 3 * 60 * 1000;
-
-          const isScanning = previewPolling || previewStatus === "processing" || previewStatus === "scanning";
+        {(previewPolling || (previewStatus && previewStatus !== "cancelled")) && (() => {
+          const isScanning = previewPolling || previewStatus === "pending" || previewStatus === "claimed";
 
           return (
           <div className="border border-border rounded-md p-3 space-y-3">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium">AI Compat Thumbnail Preview</p>
-                {isStale ? (
-                  <p className="text-xs text-warning">Scan timed out — Windows render agent may be unavailable or crashed. Check agent status above. The scan will auto-retry on next heartbeat (≤5 min).</p>
-                ) : previewStatus === "scanning" ? (
+                {previewStatus === "claimed" ? (
                   <p className="text-xs text-muted-foreground">
                     Scanning… {previewScanned} assets checked, <strong>{previewFlagged.length}</strong> placeholder{previewFlagged.length !== 1 ? "s" : ""} found so far
                   </p>
                 ) : isScanning ? (
-                  <p className="text-xs text-muted-foreground">Windows agent is scanning all AI source files… (may take a minute for large libraries)</p>
+                  <p className="text-xs text-muted-foreground">Waiting for the Windows agent. It starts within a minute when it is running.</p>
                 ) : previewStatus === "error" ? (
                   <p className="text-xs text-destructive">
                     Scan failed after {previewScanned} assets — {(previewResult?.error as string) ?? "unknown error"}
