@@ -217,7 +217,7 @@ Runs on Railway. Environment variables are set in the Railway project dashboard.
 | `COLAB_VISION_API_KEY` | Optional Colab vision key fallback. Default blank. The central configuration wins. |
 | `WORKER_POLL_INTERVAL_MS` | Poll interval in milliseconds. Default 1,000, range 1–300,000. |
 | `WORKER_MAX_CONCURRENT_RUNS` | Daytime job limit. Default 1, range 1–4. The owner permits up to 4 when jobs do not collide and other work stays healthy. |
-| `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS` | Job limit from 10 PM to 5 AM EST/EDT. Defaults to the validated daytime limit, range 1–20. The owner permits up to 20 under the same conditions. |
+| `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS` | Job limit from 10 PM to 5 AM EST/EDT. Defaults to the validated daytime limit, range 1–20. The owner permits up to 4 at night too, under the same conditions ([ruling](decisions/2026-12-31-four-jobs-day-and-night.md)). |
 | `AI_BATCH_CONCURRENCY` | Parallel AI calls per batch. Default 50, range 1–200. |
 | `AI_BATCH_SIZE` | Assets per AI tagging batch. Default 50, range 1–1,000. |
 | `RICH_PDF_RETRY_AFTER_HOURS` | Failed extraction cooldown in hours. Default 24. Positive finite fractions are accepted. Unchanged successful extractions stay skipped. |
