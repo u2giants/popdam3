@@ -135,11 +135,11 @@ This is the centerpiece. The page must make the **parent→child relationship vi
 - Selecting a licensor reveals its **Properties** (children) — a tree or master/detail:
   ```
   ▸ Marvel  (licensor)  — 34 properties
-      • Avengers
-      • Spider-Man
-      • X-Men
+      • MV/AV
+      • MV/SP
+      • MV/XM
   ▸ Disney  (licensor)  — 21 properties
-      • Frozen
+      • DY/FZ
       • ...
   ```
 - Each Property row shows: name, its Licensor (breadcrumb), source ref (which PLM code it came

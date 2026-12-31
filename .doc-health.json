@@ -1,4 +1,6 @@
 {
+  "property_names": true,
+  "property_names_skip": ["verification/folder-shortening/old-to-new.csv"],
   "exclude": [
     "shared-db/**",
     "node_modules/**",

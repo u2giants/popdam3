@@ -10,11 +10,12 @@
 // Output is COUNTS and ColdLion mg codes only. This repository is public: Property names
 // never go to stdout, the job summary, or an artifact.
 //
-// Usage: node tools/check-coldlion-property-scrape-names.mjs --linked [--summary FILE]
+// Usage: node tools/check-coldlion-property-scrape-names.mjs [--summary FILE]
+// Env:   PRODUCTION_PROJECT_REF, SUPABASE_ACCESS_TOKEN
 
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
-import { runSql } from "./coldlion-sync-common.mjs";
+import { fetchReadOnlyQuery } from "../scripts/lib/designflow-db-query-fetch.mjs";
 import { matchPropertyNames } from "./property-name-match.mjs";
 
 export const DEFINITION_SQL =
@@ -43,7 +44,7 @@ where w.source_namespace = 'warner_product_catalogue' and nullif(btrim(w.label),
 }
 
 export function buildSql(definitionText) {
-  // One plain SELECT (no writes, no session settings) so the CLI returns exactly one row.
+  // One plain SELECT (no writes, no session settings) that returns exactly one row.
   return `select json_build_object(
   'scraped', (select coalesce(json_agg(s), '[]') from (${scrapedSubmissionsSql(definitionText)}) s),
   'coldlion', (select coalesce(json_agg(c), '[]') from (
@@ -53,10 +54,25 @@ export function buildSql(definitionText) {
 ) as result;`;
 }
 
-export function parseResult(stdout, { raw = false } = {}) {
-  const rows = JSON.parse(stdout);
-  const flat = Array.isArray(rows) ? rows : rows.rows ?? [];
-  const hit = flat.find((r) => r && r.result !== undefined);
+/** Rows of one statement; read_only makes the database itself refuse a write (#8441). */
+export async function readRows(query, { env = process.env, ...options } = {}) {
+  const ref = env.PRODUCTION_PROJECT_REF ?? "";
+  if (!/^[a-z]{20}$/.test(ref)) throw new Error("PRODUCTION_PROJECT_REF is not a project reference");
+  if (!env.SUPABASE_ACCESS_TOKEN) throw new Error("SUPABASE_ACCESS_TOKEN is not set");
+  const response = await fetchReadOnlyQuery(`https://api.supabase.com/v1/projects/${ref}/database/query`, {
+    method: "POST",
+    redirect: "error",
+    headers: { Authorization: `Bearer ${env.SUPABASE_ACCESS_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ query, read_only: true }),
+  }, options);
+  if (!response.ok) throw new Error(`database query service answered ${response.status}`);
+  const rows = await response.json();
+  if (!Array.isArray(rows)) throw new Error("database query service returned no rows array");
+  return rows;
+}
+
+export function parseResult(rows, { raw = false } = {}) {
+  const hit = rows.find((r) => r && r.result !== undefined);
   if (!hit) throw new Error("no result row in query output");
   if (raw || typeof hit.result !== "string") return hit.result;
   return JSON.parse(hit.result);
@@ -92,13 +108,12 @@ function markdown(s) {
 }
 
 async function main(argv) {
-  const linked = argv.includes("--linked");
   const i = argv.indexOf("--summary");
-  const definition = parseResult(runSql(DEFINITION_SQL, { linked, readOnly: true }), { raw: true });
+  const definition = parseResult(await readRows(DEFINITION_SQL), { raw: true });
   if (typeof definition !== "string" || !definition.includes("db_data_admin_scraped_source_inventory")) {
     throw new Error("could not read the deployed inventory definition");
   }
-  const s = summarize(parseResult(runSql(buildSql(definition), { linked, readOnly: true })));
+  const s = summarize(parseResult(await readRows(buildSql(definition))));
   const md = markdown(s);
   console.log(md);
   if (i >= 0) fs.appendFileSync(argv[i + 1], md);

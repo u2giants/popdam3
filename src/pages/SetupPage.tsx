@@ -9,13 +9,16 @@ import { Badge } from "@/components/ui/badge";
 import { CURRENT_APP } from "@/lib/app-mode";
 import { toast } from "sonner";
 import { bridgeCompose } from "../../supabase/functions/_shared/bridge-compose.ts";
+import { copyText } from "@/lib/copy-text";
 
 function CopyBlock({ label, content }: { label: string; content: string }) {
   const [copied, setCopied] = useState(false);
-  const copy = () => {
-    navigator.clipboard.writeText(content);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copy = async () => {
+    setCopied(false);
+    if (await copyText(content)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
   return (
     <div className="space-y-1">

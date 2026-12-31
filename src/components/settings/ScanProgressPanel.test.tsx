@@ -1,29 +1,27 @@
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { ScanProgressPanel } from "./ScanProgressPanel";
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
-function show(isStale: boolean, scanRequest: Record<string, unknown>) {
-  render(
-    <MemoryRouter>
-      <ScanProgressPanel scanRequest={scanRequest} triggerPending={false} label="TIFF" isStale={isStale} />
-    </MemoryRouter>,
-  );
+function show(scanRequest: Record<string, unknown>) {
+  render(<ScanProgressPanel scanRequest={scanRequest} triggerPending={false} label="TIFF" />);
 }
 
 describe("ScanProgressPanel", () => {
-  it("shows a scan as stuck when the agent stopped before its first report", () => {
-    show(true, { status: "claimed", claimed_at: minutesAgo(31) });
-    expect(screen.getByText("TIFF scan may be stuck")).toBeInTheDocument();
-    expect(screen.queryByText("TIFF scan running")).not.toBeInTheDocument();
-    expect(screen.getByText(/No update from the agent in 31m/)).toBeInTheDocument();
+  it("shows a scan an agent works on as running", () => {
+    show({ status: "claimed", claimed_at: minutesAgo(90) });
+    expect(screen.getByText("TIFF scan running")).toBeInTheDocument();
   });
 
-  it("leaves the stale rule to its caller", () => {
-    show(false, { status: "claimed", claimed_at: minutesAgo(90), updated_at: minutesAgo(20) });
-    expect(screen.getByText("TIFF scan running")).toBeInTheDocument();
-    expect(screen.queryByText(/may be stuck/)).not.toBeInTheDocument();
+  it("shows a scan whose agent stopped as waiting again", () => {
+    show({ status: "pending", claimed_at: null, progress: { dirs_scanned: 4 } });
+    expect(screen.getByText("Waiting for agent…")).toBeInTheDocument();
+    expect(screen.queryByText("TIFF scan running")).not.toBeInTheDocument();
+  });
+
+  it("says why a scan failed", () => {
+    show({ status: "error", claimed_at: minutesAgo(9), completed_at: minutesAgo(1), error: "No access" });
+    expect(screen.getByText("No access")).toBeInTheDocument();
   });
 });

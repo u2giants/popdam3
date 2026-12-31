@@ -10,7 +10,7 @@
  * When an agent version is released, add it to INSTALLED_AGENTS. Reuse the messages when
  * its api-client.ts did not change:
  *
- *   { agent: "bridge", version: "1.18.0", commit: "abc1234", messages: { ...BRIDGE_1_17_21, "check-in": {...} } }
+ *   { agent: "bridge", version: "1.18.0", commit: "abc1234", messages: { ...BRIDGE_1_17_25, "check-in": {...} } }
  *
  * Remove a version only when Settings shows no agent on it. If a server change makes a
  * test fail here, change the server, not the example.
@@ -99,13 +99,15 @@ const guideFile = {
   thumbnail_error: null,
 };
 
-const BRIDGE_1_17_21: InstalledAgent["messages"] = {
+const tiffJob = { id: "tiff-1", relative_path: "Decor/Synthetic/Sheet B.tif", file_created_at: DATE, mode: "test" };
+
+const BRIDGE_1_17_25: InstalledAgent["messages"] = {
   "check-in": {
     action: "heartbeat",
     send: {
       agent_id: "agent-1",
       counters: { files_checked: 5, candidates_found: 2, ingested_new: 1, errors: 0 },
-      version_info: { image_tag: "stable", version: "1.17.21", build_sha: "abc1234" },
+      version_info: { image_tag: "stable", version: "1.17.25", build_sha: "abc1234" },
       diagnostics: {
         mount_root_path: "/mnt/test",
         scan_roots: ["/mnt/test/art"],
@@ -158,17 +160,23 @@ const BRIDGE_1_17_21: InstalledAgent["messages"] = {
         { relative_path: "art/edited.ai", modified_at: DATE, file_size: 2 },
         { relative_path: "art/same.ai", modified_at: DATE, file_size: 1, hires_backfill_eligible: true },
         { relative_path: "art/no-picture.ai", modified_at: DATE, file_size: 1 },
+        { relative_path: "art/no-large-picture.ai", modified_at: DATE, file_size: 1, hires_backfill_eligible: true },
       ],
     },
     reads: {
       changed: ["art/new.ai", "art/edited.ai"],
       old_sheets: [],
-      needs_thumbnail: ["art/no-picture.ai"],
+      needs_thumbnail: ["art/no-picture.ai", "art/no-large-picture.ai"],
       existing_content_identities: [
         { relative_path: "art/same.ai", filename: "same.ai", quick_hash: "hash-same" },
         { relative_path: "art/no-picture.ai", filename: "no-picture.ai", quick_hash: "hash-none" },
+        { relative_path: "art/no-large-picture.ai", filename: "no-large-picture.ai", quick_hash: "hash-small" },
       ],
-      existing_thumbnails: [{ relative_path: "art/edited.ai", quick_hash: "hash-edited", thumbnail_url: "https://example.test/e.jpg" }],
+      existing_thumbnails: [
+        { relative_path: "art/edited.ai", quick_hash: "hash-edited", thumbnail_url: "https://example.test/e.jpg" },
+        // Without has_content_hash the bridge reads the whole file again.
+        { relative_path: "art/no-large-picture.ai", quick_hash: "hash-small", thumbnail_url: "https://example.test/n.jpg", has_content_hash: true },
+      ],
     },
   },
   "take in a new file": {
@@ -200,6 +208,20 @@ const BRIDGE_1_17_21: InstalledAgent["messages"] = {
     },
     reads: { action: "updated", asset_id: "asset-1" },
   },
+  // The server said it has the full hash, so the bridge leaves it out.
+  "take in a file again without its full hash": {
+    action: "ingest",
+    send: {
+      ...file,
+      content_sha256: undefined,
+      thumbnail_url: undefined,
+      hires_url: undefined,
+      width: undefined,
+      height: undefined,
+      thumbnail_error: "deferred_to_windows_agent",
+    },
+    reads: { action: "updated", asset_id: "asset-1" },
+  },
   "ask for a thumbnail": {
     action: "queue-render",
     send: { asset_id: "asset-new", reason: "no_pdf_compat" },
@@ -220,6 +242,37 @@ const BRIDGE_1_17_21: InstalledAgent["messages"] = {
     send: { run_id: "run-1", files: [guideFile], done: true, total_files: 1 },
     // Without `state` the bridge would take the crawl as finished.
     reads: { state: "reconciling", retry_after_ms: expect.any(Number) },
+  },
+  "ask for the TIFF job it left unfinished": {
+    action: "claim-tiff-job",
+    send: { batch_size: 1, after_start: true },
+    // Without interrupted the bridge would compress the file again and not put the original back.
+    reads: { jobs: [tiffJob], interrupted: true },
+  },
+  "ask for a TIFF job": {
+    action: "claim-tiff-job",
+    send: { batch_size: 1, after_start: false },
+    reads: { jobs: [tiffJob] },
+  },
+  "finish a TIFF job": {
+    action: "complete-tiff-job",
+    send: {
+      job_id: "tiff-1",
+      mode: "test",
+      success: true,
+      new_file_size: 5,
+      new_filename: "Sheet B.tif",
+      new_file_modified_at: DATE,
+      new_file_created_at: DATE,
+      original_backed_up: true,
+      original_deleted: false,
+    },
+    reads: { ok: true },
+  },
+  "report a failed TIFF job": {
+    action: "complete-tiff-job",
+    send: { job_id: "tiff-1", mode: "test", success: false, error: "synthetic" },
+    reads: { ok: true },
   },
   "report an update check": {
     action: "report-update-status",
@@ -243,10 +296,10 @@ const windowsCheckIn: Json = {
   counters: {},
   health: { healthy: true, nasHealthy: true, lastPreflightError: null, lastPreflightAt: DATE },
   version_info: {
-    version: "0.17.7.275",
+    version: "0.17.7.279",
     build_sha: "abc1234",
     update_available: false,
-    latest_version: "0.17.7.275",
+    latest_version: "0.17.7.279",
     last_update_check: DATE,
     updating: false,
     update_error: null,
@@ -279,11 +332,11 @@ const PAUSE = { nonce: "a".repeat(32), expires_at: Date.parse("2026-06-01T12:02:
 const NO_COMMANDS = expect.toSatisfy((commands) => Object.keys(commands as object).length === 0, "is empty");
 const updateReport = (status: string, error?: string): MessageExample => ({
   action: "report-update-status",
-  send: { agent_id: "agent-1", status, old_version: "0.17.7.274", new_version: "0.17.7.275", error },
+  send: { agent_id: "agent-1", status, old_version: "0.17.7.278", new_version: "0.17.7.279", error },
   reads: { ok: true },
 });
 
-const WINDOWS_0_17_7_275: InstalledAgent["messages"] = {
+const WINDOWS_0_17_7_279: InstalledAgent["messages"] = {
   "check-in": {
     action: "heartbeat",
     send: windowsCheckIn,
@@ -384,6 +437,6 @@ const WINDOWS_0_17_7_275: InstalledAgent["messages"] = {
 };
 
 export const INSTALLED_AGENTS: InstalledAgent[] = [
-  { agent: "bridge", version: "1.17.21", commit: "bd2e53493", messages: BRIDGE_1_17_21 },
-  { agent: "windows-render", version: "0.17.7.275", commit: "fe15e1f1b", messages: WINDOWS_0_17_7_275 },
+  { agent: "bridge", version: "1.17.25", commit: "51dbee3c1", messages: BRIDGE_1_17_25 },
+  { agent: "windows-render", version: "0.17.7.279", commit: "3940fe89b", messages: WINDOWS_0_17_7_279 },
 ];

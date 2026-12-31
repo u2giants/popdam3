@@ -21,11 +21,11 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Write one strict number reader | ⬜ open | lead-only | none yet |
-| 2 | Use it in the worker | ⬜ open | helper-ok | none yet |
-| 3 | Use it in the agents | ⬜ open | helper-ok | none yet |
-| 4 | Keep the guide true | ⬜ open | helper-ok | none yet |
-| 5 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Write one strict number reader | Implemented and tested locally | lead-only | [Worker #2680](https://github.com/u2giants/popdam3/pull/2680), [shared agent reader #2681](https://github.com/u2giants/popdam3/pull/2681); 36 focused tests passed |
+| 2 | Use it in the worker | Live and verified | helper-ok | [#2680](https://github.com/u2giants/popdam3/pull/2680). All 1,373 tests passed and the [live startup](https://github.com/u2giants/popdam3/issues/2193#issuecomment-8126511701) reported valid settings. |
+| 3 | Use it in the agents | Implemented and tested locally | helper-ok | [Bridge #2681](https://github.com/u2giants/popdam3/pull/2681), [Windows #2696](https://github.com/u2giants/popdam3/pull/2696). Both built and reported both malformed settings without values. |
+| 4 | Keep the guide true | Implemented and tested locally | helper-ok | Each program has a configuration guide comparison that detects a missing row. |
+| 5 | Prove it live | Worker verified; agents pending | lead-only | [Worker startup proof](https://github.com/u2giants/popdam3/issues/2193#issuecomment-8126511701). The bridge and Windows [release turns](https://github.com/u2giants/popdam3/issues/2053#issuecomment-8125937698) follow #2039. |
 
 - [ ] live proof
 
@@ -61,7 +61,7 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 - Settings are also read directly elsewhere. A text search found: worker 10 reads in 7 files, bridge 22 in 4, Windows agent 53 in 13.
 - `required()` in the worker is good: it names the missing setting and stops.
 - `docs/configuration.md` lists the settings by hand.
-- Nothing for this plan is started.
+- The worker, bridge, and Windows startup paths use the reader in #2680, #2681, and #2696 respectively. Each pull request updates its own configuration guide section. The [agent setting inventory](https://github.com/u2giants/popdam3/issues/2193#issuecomment-8125842913) explains the read locations and exceptions.
 
 ## 6. Findings and root cause
 

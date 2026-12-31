@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T2324Z-al8960ofc-claude-best-practices-plans.md](.
 
 Impact rank: **10 of 11** in the best-practices review. Severity: **Low**. No tool notices when code forgets to handle a failed background step. A few such slips can already tell people "copied" or save a bad download when the real thing did not happen.
 
-Written December 24, 2026 by Claude from the December 24, 2026 best-practices review. Plan only; nothing has been changed. Code references are to `main` at `4af2d58d9`. Line numbers drift, so find the named function first.
+Written December 24, 2026 from the best-practices review of `main` at `4af2d58d9`. The STATUS table records progress. The December 27 recheck at `294fa5b1b` found that the old PopSG agent tab was gone. The current Settings copy control also reported success after falling back to a manual prompt, so step 1 covers that control and keeps its prompt.
 
 ## STATUS
 
@@ -21,10 +21,10 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Fix the slips people can see | ⬜ open | helper-ok | none yet |
-| 2 | Turn on the rules | ⬜ open | lead-only | none yet |
-| 3 | Clear the findings that matter | ⬜ open | lead-only | none yet |
-| 4 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Fix the slips people can see | ✅ live | helper-ok | [#2684](https://github.com/u2giants/popdam3/pull/2684), [live proof](https://github.com/u2giants/popdam3/issues/2192#issuecomment-8126235297). |
+| 2 | Turn on the rules | ✅ active in CI | lead-only | [#2695](https://github.com/u2giants/popdam3/pull/2695) passed [CI](https://github.com/u2giants/popdam3/actions/runs/52146047677) with 121 warnings and zero errors. Basic lint took 15.1 s locally. The separate pass took 26.6 s including the fixture. |
+| 3 | Clear the findings that matter | Blocked on bridge release | lead-only | [Worker](https://github.com/u2giants/popdam3/issues/2192#issuecomment-8126864081) and [Windows](https://github.com/u2giants/popdam3/issues/2192#issuecomment-8127376972) are live with zero findings. [Both websites](https://github.com/u2giants/popdam3/issues/2192#issuecomment-8127408046) are live with 69 advisory findings. [Bridge draft #2701](https://github.com/u2giants/popdam3/pull/2701) passed CI at zero findings and awaits the coordinated version. |
+| 4 | Prove it live | Browser behavior verified. Screenshot attachment blocked. | lead-only | [Desktop and mobile tests](https://github.com/u2giants/popdam3/issues/2192#issuecomment-8126235297) proved clipboard failure and success, a refused installer error page, and a normal installer download. The screenshots are preserved privately. |
 
 - [ ] live proof
 
@@ -63,7 +63,7 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 - **Sign-in check with no failure handler:** `src/hooks/useAuth.tsx:38` and `src/pages/ResetPasswordPage.tsx:31` call `auth.getSession()`.
 - **Windows agent:** `applyCloudConfig(response)` is called without waiting (`src/index.ts:474`, `:930`). **Worker:** `shared-ai-config.ts:252`.
 - Outdated features in use: two `Buffer.slice` calls, and one in `PopAdminEmbed.tsx:82`.
-- Nothing for this plan is started. The trial settings were not kept.
+- The trial lint settings were not kept. See STATUS for the current implementation.
 
 ## 6. Findings and root cause
 
@@ -78,6 +78,8 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 - Most of the 184 "misused" are ordinary button handlers. The setting in section 8 leaves them out.
 - `useAuth.tsx`: if that first call failed, the loading spinner could stay. This is from reading and was not reproduced.
 - The trial covered non-test files. The website's first count may include a few copied files, so count again in step 2.
+- The December 27, 2026 baseline from the five advisory rules was 84 website, 4 worker, 3 bridge agent and 30 Windows agent warnings. The fixture confirmed a forgotten promise is reported and a regular query invalidation is allowed.
+- The website follow-up reduced the count from 84 to 69 warnings, with zero errors. It preserves query failure details, handles subscription cleanup errors, and replaces the deprecated agent-status query method. The remaining website warnings are advisory.
 
 ## 7. Approaches considered and rejected
 
@@ -175,8 +177,8 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 
 **Done when:**
 
-- [ ] Copy and download tell the truth.
-- [ ] The five rules run on the website, worker and both agents.
+- [x] Copy and download tell the truth.
+- [x] The five rules run on the website, worker and both agents.
 - [ ] The worker and agents have no findings, and the website's count is recorded.
 - [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
 - [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
@@ -186,7 +188,7 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 
 **Rollback:** Revert the pull request for that program.
 
-**Open questions:** The website's exact count (step 2), and whether lint stays fast enough.
+**Open proof:** The bridge still needs its coordinated, versioned deployment. The browser screenshot upload is blocked. Website lint ended at 69 advisory warnings. Its separate lint step and fixture took 26.6 seconds locally.
 
 ## Lead launch prompt
 
