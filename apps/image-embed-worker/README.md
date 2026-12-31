@@ -112,9 +112,18 @@ and restart — vectors written with a stale stamp simply stay invisible to
 search until re-embedded (that is the multi-stamp window the plan guards
 with `IMAGE_SIM_REEMBED_IN_PROGRESS`).
 
+**A new torch needs a new stamp only when the vectors change (#2629).** The stamp
+says `torch2.6.0`, the version that embedded the library; the worker now runs
+torch 2.13.0 with the same stamp. On 84 made-up pictures no number in a picture
+vector moved by more than 0.000005, about the rounding of the saved vectors
+(five decimals), and the nearest pictures and their order were the same. Before
+another change of torch, torchvision or transformers, embed the same pictures in
+the old and new environment and compare. If the order changes, use a new stamp
+and re-embed.
+
 ## Install on a GPU Windows box (edge-dev runbook)
 
-Proven environment: Python 3.13 + `.venv` in `D:\ai\popdam-image-embed-worker`.
+Proven environment: Python 3.13 + `.venv-torch2.13` in `D:\ai\popdam-image-embed-worker`.
 
 The folder is on a slow disk: a first start takes minutes, and a check that reads
 another environment there slows the running worker.
@@ -123,11 +132,12 @@ another environment there slows the running worker.
    `D:\ai\popdam-image-embed-worker`), or update the existing copy after a
    repo change.
 2. Create the venv and install pins:
-   `python -m venv .venv && .venv\Scripts\pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu124`
+   `python -m venv .venv && .venv\Scripts\pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu126`
    (without that address Windows gets a torch that cannot use the graphics card).
    To change a package, build the new environment beside the old one, compare the
-   vectors of fixed pictures in both, stop the task while the queues are empty,
-   swap the folders and start it. Keep the old folder to go back to.
+   vectors of fixed pictures in both, then name the new folder in
+   `run_service.cmd` and load it as in step 5. Keep the old folder to go back
+   to; do not rename either, because installed commands keep their first path.
 3. Create protected files next to the script (never commit them):
    - `worker.dsn` — the full pooler DSN (`sslmode=require`)
    - `worker.stamp` — the exact `IMAGE_SIM_EMBEDDING_MODEL` value
