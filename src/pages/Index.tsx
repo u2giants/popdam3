@@ -198,6 +198,7 @@ export default function LibraryPage() {
     queryClient.invalidateQueries({ queryKey: ["ungrouped-asset-count"] });
     queryClient.invalidateQueries({ queryKey: ["total-asset-count"] });
     queryClient.invalidateQueries({ queryKey: ["assets"] });
+    queryClient.invalidateQueries({ queryKey: ["superseded-labels"] });
   }, [queryClient]);
 
   const { data: filteredGroupAssetCount, error: groupAssetCountError } = useStyleGroupAssetCount(
@@ -428,6 +429,7 @@ export default function LibraryPage() {
               onOpenAsset={(assetId) => {
                 setLinkedAssetId(assetId);
                 setDetailAssetId(assetId);
+                setSelectedIds(new Set([assetId]));
               }}
               onOpenGroup={(groupId) => {
                 handleLibraryModeChange("groups");
