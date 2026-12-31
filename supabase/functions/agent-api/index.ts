@@ -51,7 +51,7 @@ import { type FileIdentity, moveMatchTier } from "../_shared/file-identity.ts";
 import { deriveMetadataFromPath, getCachedConfig } from "../_shared/metadata-derivation.ts";
 import { resolveAuthoritativeLicensing } from "../_shared/licensing-resolution.ts";
 import { agentRecordFailure, changeAgentRecord } from "../_shared/agent-metadata.ts";
-import { sha256Hex, toHex } from "../_shared/crypto.ts";
+import { sha256Hex } from "../_shared/crypto.ts";
 import {
   isPdfBackfillAutoRecheckDue,
   isPdfRescanMode,
@@ -108,30 +108,14 @@ import {
   handleUpdateCompatAuditPreview,
 } from "../_shared/agent-handlers/compat-audit.ts";
 import { handleClaimCheckinVerifications, handleReportCheckinVerification } from "../_shared/agent-handlers/checkin-verification.ts";
+import { logAuth401 } from "../_shared/agent-handlers/auth-log.ts";
+import { handlePair, handleRegister } from "../_shared/agent-handlers/registration.ts";
+import { handleGetLatestBuild, handleReportUpdateStatus } from "../_shared/agent-handlers/agent-updates.ts";
 
 // A misspelled column in a row built from these is a type error (#2109).
 type Tables = Database["public"]["Tables"];
 type AssetInsert = Tables["assets"]["Insert"];
 type AssetUpdate = Tables["assets"]["Update"];
-
-// ── Agent auth via x-agent-key ──────────────────────────────────────
-
-/** Log a 401 without ever recording keys, pairing codes, or deploy keys. */
-function logAuth401(
-  reason: string,
-  action: string,
-  body: Record<string, unknown> | null,
-  extra: Record<string, unknown> = {},
-): void {
-  const b = body ?? {};
-  console.warn("[agent-api 401]", {
-    reason,
-    action,
-    agent_id: typeof b.agent_id === "string" ? b.agent_id : undefined,
-    agent_name: typeof b.agent_name === "string" ? b.agent_name : undefined,
-    ...extra,
-  });
-}
 
 async function authenticateAgent(
   req: Request,
@@ -164,50 +148,6 @@ async function authenticateAgent(
     return err("Invalid agent key", 401);
   }
   return { agentId: data.id, agentName: data.agent_name, agentType: data.agent_type };
-}
-
-// ── Route: register ─────────────────────────────────────────────────
-
-// Security (#210): register is no longer an anonymous upsert. A new agent
-// must obtain its key through the admin-issued pairing-code flow (`pair`).
-// `register` only lets an already-registered agent (proven by its current
-// x-agent-key) refresh its own row; it can never create a row, change its
-// key, or take over another agent's name.
-async function handleRegister(req: Request, body: Record<string, unknown>) {
-  const agentName = requireString(body, "agent_name");
-  const agentType = requireString(body, "agent_type");
-
-  if (!["bridge", "windows-render"].includes(agentType)) {
-    return err("agent_type must be 'bridge' or 'windows-render'");
-  }
-
-  const auth = await authenticateAgent(req, body, "register");
-  if (auth instanceof Response) return auth;
-
-  if (auth.agentType !== agentType) {
-    return err("agent_type does not match the registered agent", 403);
-  }
-
-  const db = serviceClient();
-  const update: Tables["agent_registrations"]["Update"] = { last_heartbeat: new Date().toISOString() };
-  if (agentName !== auth.agentName) {
-    const { data: clash, error: clashErr } = await db
-      .from("agent_registrations")
-      .select("id")
-      .eq("agent_name", agentName)
-      .maybeSingle();
-    if (clashErr) return err(clashErr.message, 500);
-    if (clash) return err("agent_name is already registered to another agent", 409);
-    update.agent_name = agentName;
-  }
-
-  const { error } = await db
-    .from("agent_registrations")
-    .update(update)
-    .eq("id", auth.agentId);
-
-  if (error) return err(error.message, 500);
-  return json({ ok: true, agent_id: auth.agentId });
 }
 
 /** Commands an agent carries out once. The heartbeat that delivers one clears it. */
@@ -2076,265 +2016,6 @@ async function handleClearCheckpoint() {
   return json({ ok: true });
 }
 
-// ── Route: report-update-status ──────────────────────────────────────
-
-// Whitelisted fields sent by the bridge and windows-agent self-updaters.
-// Anything else in the body is dropped; agent_id comes from the authenticated key.
-const UPDATE_STATUS_STRING_FIELDS: Record<string, number> = {
-  status: 32,
-  error: 2000,
-  old_version: 64,
-  new_version: 64,
-  current_digest: 200,
-  latest_digest: 200,
-  checked_tag: 128,
-  container_id: 128,
-  checked_at: 40,
-  started_at: 40,
-  failed_at: 40,
-};
-const UPDATE_STATUS_VALUES = new Set([
-  "updating",
-  "restarting",
-  "completed",
-  "failed",
-  "rolled_back",
-  "installer_required",
-]);
-
-function sanitizeUpdateStatus(
-  body: Record<string, unknown>,
-): Record<string, unknown> | string {
-  const out: Record<string, unknown> = {};
-  for (const [field, maxLen] of Object.entries(UPDATE_STATUS_STRING_FIELDS)) {
-    const v = body[field];
-    if (v === undefined || v === null) continue;
-    if (typeof v !== "string") return `${field} must be a string`;
-    // error text is truncated rather than rejected so failure reports still land
-    if (v.length > maxLen) {
-      if (field === "error") {
-        out[field] = v.slice(0, maxLen);
-        continue;
-      }
-      return `${field} exceeds ${maxLen} characters`;
-    }
-    out[field] = v;
-  }
-  if (out.status !== undefined && !UPDATE_STATUS_VALUES.has(out.status as string)) {
-    return "status is not a recognised update status";
-  }
-  for (const f of ["checked_at", "started_at", "failed_at"]) {
-    if (out[f] !== undefined && Number.isNaN(Date.parse(out[f] as string))) {
-      return `${f} must be an ISO timestamp`;
-    }
-  }
-  if (body.update_available !== undefined && body.update_available !== null) {
-    if (typeof body.update_available !== "boolean") return "update_available must be a boolean";
-    out.update_available = body.update_available;
-  }
-  return out;
-}
-
-async function handleReportUpdateStatus(
-  body: Record<string, unknown>,
-  agentId: string,
-  agentType: string,
-) {
-  const fields = sanitizeUpdateStatus(body);
-  if (typeof fields === "string") return err(fields, 400);
-  const db = serviceClient();
-  const { error } = await db.from("admin_config").upsert({
-    key: "AGENT_UPDATE_STATUS",
-    value: {
-      ...fields,
-      agent_id: agentId,
-      agent_type: agentType,
-      reported_at: new Date().toISOString(),
-    },
-    updated_at: new Date().toISOString(),
-  });
-
-  if (error) return err(error.message, 500);
-  // The first report ends the request; an update reports more while it runs.
-  const request = agentType === "bridge" ? await heldBy(db, { id: agentId }, "AGENT_UPDATE") : null;
-  if (request) await finish(db, request, { id: agentId }, { result: fields });
-  return json({ ok: true });
-}
-
-// ── Route: get-latest-build (for self-update) ───────────────────────
-
-async function handleGetLatestBuild(
-  body: Record<string, unknown>,
-  _agentId: string,
-) {
-  const agentType = optionalString(body, "agent_type") ?? "windows-render";
-  const db = serviceClient();
-
-  const configKey = agentType === "bridge" ? "BRIDGE_LATEST_BUILD" : "WINDOWS_LATEST_BUILD";
-
-  const val = await readRequest(db, configKey);
-
-  if (!val) {
-    const repoBase = "https://github.com/u2giants/popdam3/releases";
-    return json({
-      ok: true,
-      latest_version: "0.0.0",
-      download_url: agentType === "bridge"
-        ? `${repoBase}/latest/download/popdam-bridge-agent.tar.gz`
-        : `${repoBase}/latest/download/popdam-windows-agent-dist.zip`,
-      checksum_sha256: "",
-      release_notes: "",
-      published_at: null,
-    });
-  }
-
-  return json({
-    ok: true,
-    latest_version: val.version || "0.0.0",
-    download_url: val.download_url || "",
-    checksum_sha256: val.checksum_sha256 || "",
-    release_notes: val.release_notes || "",
-    published_at: val.published_at || null,
-    runtime_id: val.runtime_id || null,
-  });
-}
-
-// ── Route: pair (unified pairing code flow for bridge + windows) ────
-
-async function handlePair(body: Record<string, unknown>) {
-  const pairingCode = requireString(body, "pairing_code");
-  const agentName = optionalString(body, "agent_name") || "agent";
-
-  const db = serviceClient();
-
-  // Look up pairing code
-  const { data: pairing, error: lookupErr } = await db
-    .from("agent_pairings")
-    .select("id, agent_type, agent_name, status, expires_at")
-    .eq("pairing_code", pairingCode)
-    .eq("status", "pending")
-    .maybeSingle();
-
-  if (lookupErr) return err("The pairing code could not be checked. Try again.", 500);
-  if (!pairing) {
-    logAuth401("invalid_pairing_code", "pair", body, {
-      pairing_code_prefix: pairingCode.slice(0, 4),
-      agent_name: agentName,
-    });
-    return err("Invalid or expired pairing code", 401);
-  }
-
-  // Check expiry
-  if (new Date(pairing.expires_at).getTime() < Date.now()) {
-    // Mark as expired
-    // The code is refused by its date, whether or not this is saved.
-    const { error: expireErr } = await db.from("agent_pairings").update({ status: "expired" }).eq("id", pairing.id);
-    if (expireErr) console.error("[pair] could not mark the code as expired:", expireErr.code);
-    logAuth401("expired_pairing_code", "pair", body, {
-      pairing_id: pairing.id,
-      agent_name: agentName,
-    });
-    return err("Invalid or expired pairing code", 401);
-  }
-
-  // Generate a permanent agent key
-  const keyBytes = new Uint8Array(32);
-  crypto.getRandomValues(keyBytes);
-  const rawKey = toHex(keyBytes);
-
-  // Hash for DB storage
-  const hashHex = await sha256Hex(rawKey);
-
-  // Use the agent name from the pairing code or the request
-  const finalName = agentName !== "agent" ? agentName : (pairing.agent_name || pairing.agent_type);
-
-  // Security (#212): claim the code atomically BEFORE touching registrations.
-  // Only one concurrent request can flip pending -> consumed.
-  const { data: claimed, error: claimErr } = await db
-    .from("agent_pairings")
-    .update({ status: "consumed", consumed_at: new Date().toISOString() })
-    .eq("id", pairing.id)
-    .eq("status", "pending")
-    .select("id");
-
-  if (claimErr) return err("Failed to claim pairing code — please retry", 500);
-  if (!claimed || claimed.length !== 1) {
-    logAuth401("pairing_code_already_consumed", "pair", body, {
-      pairing_id: pairing.id,
-      agent_name: finalName,
-    });
-    return err("Invalid or expired pairing code", 401);
-  }
-
-  // Put the code back if registration fails, so a legit retry still works.
-  const releaseClaim = () =>
-    db.from("agent_pairings")
-      .update({ status: "pending", consumed_at: null })
-      .eq("id", pairing.id)
-      .eq("status", "consumed")
-      .is("agent_registration_id", null);
-
-  // Never let a pairing code overwrite an agent of a different type. Codes are
-  // admin-issued and single-use, so re-keying an existing agent of the SAME
-  // type (the admin repair / re-pair flow) stays allowed, updated in place.
-  const { data: existing, error: existErr } = await db
-    .from("agent_registrations")
-    .select("id, agent_type")
-    .eq("agent_name", finalName)
-    .maybeSingle();
-  if (existErr) {
-    await releaseClaim();
-    return err(existErr.message, 500);
-  }
-  if (existing && existing.agent_type !== pairing.agent_type) {
-    await releaseClaim();
-    return err("agent_name is already registered to a different agent type", 409);
-  }
-
-  let agentData: { id: string };
-  if (existing) {
-    const { error: updErr } = await db
-      .from("agent_registrations")
-      .update({ agent_key_hash: hashHex, last_heartbeat: new Date().toISOString() })
-      .eq("id", existing.id);
-    if (updErr) {
-      await releaseClaim();
-      return err(updErr.message, 500);
-    }
-    agentData = { id: existing.id };
-  } else {
-    const { data: inserted, error: insErr } = await db
-      .from("agent_registrations")
-      .insert({
-        agent_name: finalName,
-        agent_type: pairing.agent_type,
-        agent_key_hash: hashHex,
-        last_heartbeat: new Date().toISOString(),
-      })
-      .select("id")
-      .single();
-    if (insErr || !inserted) {
-      await releaseClaim();
-      return err(insErr?.message || "Failed to register agent", insErr?.code === "23505" ? 409 : 500);
-    }
-    agentData = inserted;
-  }
-
-  // Link the consumed code to the registration (audit; the claim is already done)
-  const { error: linkErr } = await db
-    .from("agent_pairings")
-    .update({ consumed_by_agent_id: agentData.id, agent_registration_id: agentData.id })
-    .eq("id", pairing.id);
-  if (linkErr) console.error("[pair] could not link the code to its agent:", linkErr.code);
-
-  return json({
-    ok: true,
-    agent_id: agentData.id,
-    agent_key: rawKey,
-    agent_type: pairing.agent_type,
-  });
-}
-
 // ── Route: claim-sibling-scan ────────────────────────────────────────
 
 async function handleClaimSiblingScan(agentId: string) {
@@ -2468,7 +2149,7 @@ corsServe(async (req: Request) => {
   try {
     // Register requires the agent's current x-agent-key (checked inside, #210)
     if (action === "register") {
-      return await handleRegister(req, body);
+      return await handleRegister(body, () => authenticateAgent(req, body, "register"));
     }
 
     // Pairing has no x-agent-key yet: the one-time code is the proof
