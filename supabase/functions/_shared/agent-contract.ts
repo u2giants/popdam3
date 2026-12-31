@@ -745,6 +745,7 @@ export interface StyleGuideFile {
 }
 export interface CompleteStyleGuideCrawlRequest {
   run_id: string;
+  /** At most 1000. One bad file refuses the message; nothing of it is saved. */
   files?: StyleGuideFile[];
   /** True on the last call, and on each repeat the server asks for. */
   done?: boolean;

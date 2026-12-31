@@ -1,6 +1,17 @@
 /**
  * Style guides (PopSG): the crawl, the previews and the PDF text.
  */
+import type {
+  ClaimSgRenderReply,
+  ClaimStyleGuideCrawlReply,
+  ClaimStyleGuidePdfTextReply,
+  CompleteStyleGuideCrawlReply,
+  CompleteStyleGuidePdfTextReply,
+  CompleteStyleGuidePdfTextRequest,
+  OkReply,
+  StyleGuideFile,
+  TranscribeReply,
+} from "../agent-contract.ts";
 import { claimFor, finish, heldBy, progress, renewScanReport, takeNightlyCrawl } from "../agent-requests.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { err, json } from "../http.ts";
@@ -20,7 +31,18 @@ import {
 import { failExhaustedSgRenderJobs, persistSgRenderCompletion, SG_RENDER_MAX_ATTEMPTS } from "../sg-render-completion.ts";
 import { talentLikenessFromFilename } from "../talent-likeness.ts";
 import type { Json } from "../typed-client.ts";
-import { optionalString, requireString } from "../validators.ts";
+import {
+  hasParentSegment,
+  objectList,
+  optionalCount,
+  optionalString,
+  optionalText,
+  requireCanonicalRelativePath,
+  requireExactString,
+  requireString,
+  requireText,
+  stringList,
+} from "../validators.ts";
 import { logIndexedWriteResult } from "./indexed-write-log.ts";
 import { transcribeConfiguredPdfPage } from "./pdf-pages.ts";
 import { quotesFailedCompletion } from "./render-reports.ts";
@@ -66,7 +88,7 @@ export async function handleClaimStyleGuideCrawl(agentId: string) {
     await claimFor(db, { id: agentId }, ["STYLE_GUIDE_CRAWL"]);
     request = await heldBy(db, { id: agentId }, "STYLE_GUIDE_CRAWL");
   }
-  if (!request) return json({ ok: true, run_id: null });
+  if (!request) return json<ClaimStyleGuideCrawlReply>({ ok: true, run_id: null });
 
   const rootsRow = rowOrThrow(
     await db
@@ -105,20 +127,53 @@ export async function handleClaimStyleGuideCrawl(agentId: string) {
   await saveCrawlProgress(db, { status: "running", request_id: request.id });
 
   console.log(`[claim-style-guide-crawl] Agent ${agentId} claimed crawl, run_id=${run.id}`);
-  return json({ ok: true, run_id: run.id, roots, ...(resumed ? { resumed } : {}) });
+  return json<ClaimStyleGuideCrawlReply>({ ok: true, run_id: run.id, roots, ...(resumed ? { resumed } : {}) });
 }
 
 // ── Route: complete-style-guide-crawl ───────────────────────────────
 
+/**
+ * thumbnail_url and thumbnail_error are left out on purpose: the crawl knows nothing of
+ * previews, and storing them would replace each preview with null on every crawl.
+ */
+type CrawledFile = Required<Omit<StyleGuideFile, "thumbnail_url" | "thumbnail_error">>;
+
+function checkedGuideFile(f: Record<string, unknown>): CrawledFile {
+  const relativePath = requireCanonicalRelativePath(f, "relative_path");
+  if (hasParentSegment(relativePath)) throw new Error("relative_path must stay inside the crawled folder");
+  const reportedModifiedAt = optionalString(f, "modified_at");
+  const modifiedAt = Date.parse(reportedModifiedAt ?? "") <= Date.now() + MAX_FUTURE_FILE_DATE_MS ? reportedModifiedAt : null;
+  if (reportedModifiedAt && !modifiedAt) {
+    console.error("[complete-style-guide-crawl] Quarantined invalid future file date", {
+      relative_path: relativePath,
+      reported_modified_at: reportedModifiedAt,
+    });
+  }
+  return {
+    root_label: requireExactString(f, "root_label"),
+    relative_path: relativePath,
+    directory_path: requireExactString(f, "directory_path"),
+    filename: requireExactString(f, "filename"),
+    // A name of only signs or spaces leaves nothing in these two.
+    basename_no_ext: requireText(f, "basename_no_ext"),
+    normalized_name: requireText(f, "normalized_name"),
+    file_extension: optionalText(f, "file_extension"),
+    property_folder: optionalText(f, "property_folder"),
+    style_guide_folder: optionalText(f, "style_guide_folder"),
+    normalized_style_guide_folder: optionalText(f, "normalized_style_guide_folder"),
+    size_bytes: optionalCount(f, "size_bytes") || null,
+    modified_at: modifiedAt,
+  };
+}
+
 export async function handleCompleteStyleGuideCrawl(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
-  const runId = body.run_id as string;
-  const files = (body.files as Record<string, unknown>[]) || [];
+  const runId = optionalString(body, "run_id");
+  const files = objectList(body, "files");
   const done = body.done === true;
-  const totalFiles = body.total_files as number | undefined;
-  const crawlError = body.error as string | undefined;
-  const inaccessibleRoots = (body.inaccessible_roots as string[]) || [];
-  const finalFileCount = totalFiles ?? 0;
+  const crawlError = optionalString(body, "error");
+  const inaccessibleRoots = stringList(body, "inaccessible_roots");
+  const finalFileCount = optionalCount(body, "total_files") ?? 0;
 
   if (!runId) return err("run_id is required");
 
@@ -155,40 +210,12 @@ export async function handleCompleteStyleGuideCrawl(body: Record<string, unknown
 
   // Upsert files in batch
   if (ingestable.length > 0) {
-    const rows = ingestable.map((f) => {
-      const reportedModifiedAt = typeof f.modified_at === "string" ? f.modified_at : null;
-      const parsedModifiedAt = reportedModifiedAt ? Date.parse(reportedModifiedAt) : Number.NaN;
-      const modifiedAt = reportedModifiedAt && Number.isFinite(parsedModifiedAt) &&
-          parsedModifiedAt <= Date.now() + MAX_FUTURE_FILE_DATE_MS
-        ? reportedModifiedAt
-        : null;
-      if (reportedModifiedAt && !modifiedAt) {
-        console.error("[complete-style-guide-crawl] Quarantined invalid future file date", {
-          relative_path: f.relative_path,
-          reported_modified_at: reportedModifiedAt,
-        });
-      }
-
-      return {
-        root_label: f.root_label as string,
-        relative_path: f.relative_path as string,
-        directory_path: f.directory_path as string,
-        filename: f.filename as string,
-        basename_no_ext: f.basename_no_ext as string,
-        file_extension: (f.file_extension as string) || null,
-        property_folder: (f.property_folder as string) || null,
-        style_guide_folder: (f.style_guide_folder as string) || null,
-        normalized_name: f.normalized_name as string,
-        normalized_style_guide_folder: (f.normalized_style_guide_folder as string) || null,
-        size_bytes: (f.size_bytes as number) || null,
-        modified_at: modifiedAt,
-        // Licensor "With Likeness" / "No Likeness" file naming only; NULL otherwise (#132).
-        has_talent_likeness: talentLikenessFromFilename(f.filename as string),
-        // thumbnail_url and thumbnail_error are intentionally omitted — the crawl agent
-        // has no knowledge of render state. Including them would overwrite rendered
-        // thumbnails with null on every crawl.
-      };
-    });
+    // One bad file refuses the message, before anything is saved.
+    const rows = ingestable.map(checkedGuideFile).map((file) => ({
+      ...file,
+      // Licensor "With Likeness" / "No Likeness" file naming only; NULL otherwise (#132).
+      has_talent_likeness: talentLikenessFromFilename(file.filename),
+    }));
 
     // popdam3#804: the RPC writes a file row only when its content changed (or
     // it returns active) and records "seen by this run" in a side table, so an
@@ -316,7 +343,7 @@ export async function handleCompleteStyleGuideCrawl(body: Record<string, unknown
         if (!rec.reconcile_requested_at) {
           const { error: reqErr } = await db.rpc("request_sg_reconcile", { p_run_id: runId, p_root_labels: reconcileRoots });
           if (reqErr) return err(`Could not request reconcile: ${reqErr.message}`, 500);
-          return json({ ok: true, state: "reconciling", retry_after_ms: SG_SCHEDULED_REFRESH_RETRY_MS });
+          return json<CompleteStyleGuideCrawlReply>({ ok: true, state: "reconciling", retry_after_ms: SG_SCHEDULED_REFRESH_RETRY_MS });
         }
         if (rec.lifecycle_state === "attention_required" || (rec.guard_state && rec.guard_state !== "ok")) {
           reconcileOk = false;
@@ -330,7 +357,7 @@ export async function handleCompleteStyleGuideCrawl(body: Record<string, unknown
           logIndexedWriteResult("public.style_guide_files", "crawl-reconcile", null, null);
           console.error("[complete-style-guide-crawl]", reconcileFailure);
         } else if (!rec.reconcile_completed_at) {
-          return json({
+          return json<CompleteStyleGuideCrawlReply>({
             ok: true,
             state: "reconciling",
             retry_after_ms: SG_SCHEDULED_REFRESH_RETRY_MS,
@@ -356,7 +383,7 @@ export async function handleCompleteStyleGuideCrawl(body: Record<string, unknown
         if (refresh.pending) {
           const { error } = await db.from("style_guide_crawl_runs").update({ lifecycle_state: "refreshing" }).eq("id", runId);
           if (error) return err(`Could not persist scheduled-refresh wait: ${error.message}`, 500);
-          return json({ ok: true, state: "refreshing", retry_after_ms: SG_SCHEDULED_REFRESH_RETRY_MS });
+          return json<CompleteStyleGuideCrawlReply>({ ok: true, state: "refreshing", retry_after_ms: SG_SCHEDULED_REFRESH_RETRY_MS });
         }
         if (
           refresh.error && refresh.failedStep === "search" && shouldRetrySgRefreshTimeout(refresh.error, refresh.refreshedAt ?? ingestCompletedAt, Date.now())
@@ -366,7 +393,7 @@ export async function handleCompleteStyleGuideCrawl(body: Record<string, unknown
             lifecycle_state: "refreshing",
           }).eq("id", runId);
           if (retryStateErr) return err(`Could not persist refresh retry: ${retryStateErr.message}`, 500);
-          return json({
+          return json<CompleteStyleGuideCrawlReply>({
             ok: true,
             state: "refreshing",
             retry_after_ms: SG_REFRESH_TIMEOUT_RETRY_MS,
@@ -387,7 +414,7 @@ export async function handleCompleteStyleGuideCrawl(body: Record<string, unknown
             if (continuationErr) {
               return err(`Could not persist search refresh continuation: ${continuationErr.message}`, 500);
             }
-            return json({
+            return json<CompleteStyleGuideCrawlReply>({
               ok: true,
               state: "refreshing",
               retry_after_ms: 1_000,
@@ -417,7 +444,7 @@ export async function handleCompleteStyleGuideCrawl(body: Record<string, unknown
         console.log(
           `[complete-style-guide-crawl] Run ${runId} done=${done}, files=${finalFileCount}, error=${reconcileFailure}`,
         );
-        return json({
+        return json<CompleteStyleGuideCrawlReply>({
           ok: true,
           state: reconcileAttentionRequired ? "attention_required" : "failed",
           error: reconcileFailure,
@@ -443,7 +470,7 @@ export async function handleCompleteStyleGuideCrawl(body: Record<string, unknown
     );
   }
 
-  return json({ ok: true, ...(done ? { state: "completed" } : {}) });
+  return json<CompleteStyleGuideCrawlReply>({ ok: true, ...(done ? { state: "completed" } : {}) });
 }
 
 // ── Route: claim-sg-render ───────────────────────────────────────
@@ -486,7 +513,7 @@ export async function handleClaimSgRender(_body: Record<string, unknown>, agentI
   }
 
   const jobs = data as Array<{ id: string; style_guide_file_id: string }> | null;
-  if (!jobs || jobs.length === 0) return json({ ok: true, job: null });
+  if (!jobs || jobs.length === 0) return json<ClaimSgRenderReply>({ ok: true, job: null });
 
   const row = jobs[0];
 
@@ -511,10 +538,10 @@ export async function handleClaimSgRender(_body: Record<string, unknown>, agentI
       }).eq("id", row.id),
       "the style guide render job",
     );
-    return json({ ok: true, job: null });
+    return json<ClaimSgRenderReply>({ ok: true, job: null });
   }
 
-  return json({
+  return json<ClaimSgRenderReply>({
     ok: true,
     job: {
       job_id: row.id,
@@ -530,17 +557,16 @@ export async function handleClaimSgRender(_body: Record<string, unknown>, agentI
 
 export async function handleCompleteSgRender(body: Record<string, unknown>) {
   const db = serviceClient();
-  const jobId = body.job_id as string;
+  const jobId = optionalString(body, "job_id");
   const success = body.success === true;
-  const thumbnailUrl = body.thumbnail_url as string | undefined;
-  const errorMsg = body.error as string | undefined;
-  const fileId = body.style_guide_file_id as string | undefined;
+  const thumbnailUrl = optionalString(body, "thumbnail_url") ?? undefined;
+  const errorMsg = optionalString(body, "error") ?? undefined;
 
   if (!jobId) return err("job_id is required");
 
   const now = new Date().toISOString();
 
-  if (quotesFailedCompletion(success, errorMsg)) return json({ ok: true });
+  if (quotesFailedCompletion(success, errorMsg)) return json<OkReply>({ ok: true });
 
   const jobRow = rowOrThrow(
     await db
@@ -553,10 +579,10 @@ export async function handleCompleteSgRender(body: Record<string, unknown>) {
 
   if (!jobRow) {
     console.warn("[complete-sg-render] Job not found:", jobId);
-    return json({ ok: true });
+    return json<OkReply>({ ok: true });
   }
 
-  const resolvedFileId = (fileId || jobRow.style_guide_file_id) as string;
+  const fileId = optionalString(body, "style_guide_file_id") ?? jobRow.style_guide_file_id;
 
   const outcome = await persistSgRenderCompletion(
     {
@@ -565,7 +591,7 @@ export async function handleCompleteSgRender(body: Record<string, unknown>) {
       recordFileError: (id, message) =>
         db.from("style_guide_files").update({ thumbnail_error: message }, { count: "exact" }).eq("id", id).is("thumbnail_url", null),
     },
-    { jobId, fileId: resolvedFileId || null, success, thumbnailUrl, errorMsg, now },
+    { jobId, fileId, success, thumbnailUrl, errorMsg, now },
     {
       onRetry: (attempt, error, delayMs) =>
         console.warn(`[complete-sg-render] job=${jobId} write attempt ${attempt} failed, retrying in ${delayMs}ms:`, error.message),
@@ -573,12 +599,12 @@ export async function handleCompleteSgRender(body: Record<string, unknown>) {
   );
 
   if (!outcome.ok) {
-    console.error(`[complete-sg-render] job=${jobId} fileId=${resolvedFileId} ${outcome.error}`);
+    console.error(`[complete-sg-render] job=${jobId} fileId=${fileId} ${outcome.error}`);
     return err(outcome.error, 500);
   }
 
-  console.log(`[complete-sg-render] job=${jobId} status=${outcome.status} fileId=${resolvedFileId}`);
-  return json({ ok: true });
+  console.log(`[complete-sg-render] job=${jobId} status=${outcome.status} fileId=${fileId}`);
+  return json<OkReply>({ ok: true });
 }
 
 // ── Routes: dedicated PopSG PDF text extraction ──────────────────────────────
@@ -616,7 +642,7 @@ export async function handleTranscribeStyleGuidePdfPage(body: Record<string, unk
   // Read again with the file unchanged (the claim clears this text when the file moves):
   // the text already stored stands in for the cover, so a re-read is never paid for twice.
   const stored = lease?.extracted_text?.trim();
-  if (stored) return json({ ok: true, text: stored });
+  if (stored) return json<TranscribeReply>({ ok: true, text: stored });
   const result = await transcribeConfiguredPdfPage(db, body);
   if (result instanceof Response) return result;
   // Completion still belongs to complete-style-guide-pdf-text. Return no
@@ -629,7 +655,7 @@ export async function handleTranscribeStyleGuidePdfPage(body: Record<string, unk
   } catch (error) {
     return err((error as Error).message, 409);
   }
-  return json({ ok: true, text: result.text });
+  return json<TranscribeReply>({ ok: true, text: result.text });
 }
 
 export async function handleClaimStyleGuidePdfText(agentId: string, agentType: string, insidePages: boolean) {
@@ -640,7 +666,7 @@ export async function handleClaimStyleGuidePdfText(agentId: string, agentType: s
     readRequest(db, "PDF_BACKFILL"),
   ])).map((request) => request ?? {});
   if (sg.status !== "running" || dam.status === "running") {
-    return json({ ok: true, jobs: [], status: dam.status === "running" ? "waiting_for_popdam" : sg.status ?? "idle" });
+    return json<ClaimStyleGuidePdfTextReply>({ ok: true, jobs: [], status: dam.status === "running" ? "waiting_for_popdam" : String(sg.status ?? "idle") });
   }
 
   const jobs = await claimPopSgPdfs(db, agentId, insidePages);
@@ -655,44 +681,52 @@ export async function handleClaimStyleGuidePdfText(agentId: string, agentType: s
       "POPSG_PDF_BACKFILL",
     );
   }
-  return json({ ok: true, jobs, status: jobs.length ? "running" : "completed" });
+  return json<ClaimStyleGuidePdfTextReply>({ ok: true, jobs, status: jobs.length ? "running" : "completed" });
+}
+
+type GuideTextResult = CompleteStyleGuidePdfTextRequest["results"][number];
+
+function checkedGuideText(result: Record<string, unknown>): Required<GuideTextResult> {
+  const status = (["extracted", "failed", "skipped"] as const).find((known) => known === result.status);
+  if (!status) throw new Error("status must be extracted, failed, or skipped");
+  const terminalReason = optionalString(result, "terminal_reason");
+  if (status !== "extracted" && !terminalReason) throw new Error("terminal_reason is required for failed or skipped results");
+  return {
+    style_guide_file_id: requireString(result, "style_guide_file_id"),
+    content_identity: requireString(result, "content_identity"),
+    status,
+    extraction_method: optionalString(result, "extraction_method"),
+    extracted_text: optionalString(result, "extracted_text"),
+    page_count: optionalCount(result, "page_count"),
+    terminal_reason: terminalReason,
+  };
 }
 
 export async function handleCompleteStyleGuidePdfText(body: Record<string, unknown>) {
   const db = serviceClient();
-  const results = Array.isArray(body.results) ? body.results as Record<string, unknown>[] : [];
-  if (results.length === 0 || results.length > 10) return err("results must contain 1 to 10 items", 400);
 
-  // Validate every item before committing any, so a bad item N cannot leave
-  // items 1..N-1 committed behind a 400 response.
-  for (const result of results) {
-    const fileId = optionalString(result, "style_guide_file_id");
-    const identity = optionalString(result, "content_identity");
-    if (!fileId || !identity) return err("style_guide_file_id and content_identity are required", 400);
-    const status = optionalString(result, "status");
-    if (!status || !["extracted", "failed", "skipped"].includes(status)) {
-      return err("status must be extracted, failed, or skipped", 400);
-    }
-    const terminalReason = optionalString(result, "terminal_reason");
-    if (status !== "extracted" && !terminalReason) return err("terminal_reason is required for failed or skipped results", 400);
+  // Every item is checked before any is committed, so a bad item N cannot leave
+  // items 1..N-1 committed behind a refusal.
+  let results: Required<GuideTextResult>[];
+  try {
+    results = objectList(body, "results").map(checkedGuideText);
+  } catch (error) {
+    return err((error as Error).message, 400);
   }
+  if (results.length === 0 || results.length > 10) return err("results must contain 1 to 10 items", 400);
 
   let accepted = 0;
   let refused = 0;
   for (const result of results) {
-    const fileId = optionalString(result, "style_guide_file_id")!;
-    const identity = optionalString(result, "content_identity")!;
-    const status = optionalString(result, "status")!;
-    const terminalReason = optionalString(result, "terminal_reason");
     const { data, error } = await db.rpc("complete_style_guide_pdf_text_v2", {
-      p_style_guide_file_id: fileId,
-      p_content_identity: identity,
-      p_status: status,
+      p_style_guide_file_id: result.style_guide_file_id,
+      p_content_identity: result.content_identity,
+      p_status: result.status,
       // These three may be null; the generated type only knows "left out".
-      p_method: optionalString(result, "extraction_method") as string,
-      p_page_count: typeof result.page_count === "number" ? result.page_count : undefined,
-      p_text: status === "extracted" ? optionalString(result, "extracted_text") as string : undefined,
-      p_reason: terminalReason as string,
+      p_method: result.extraction_method as string,
+      p_page_count: result.page_count ?? undefined,
+      p_text: result.status === "extracted" ? result.extracted_text as string : undefined,
+      p_reason: result.terminal_reason as string,
     });
     if (error) return err(`complete_style_guide_pdf_text_v2 failed: ${error.message}`, 500);
     if (data === true) accepted++;
@@ -707,5 +741,5 @@ export async function handleCompleteStyleGuidePdfText(body: Record<string, unkno
     p_set: { last_batch_at: new Date().toISOString() },
   });
   if (sgCfgErr) return err(`POPSG_PDF_BACKFILL progress update failed: ${sgCfgErr.message}`, 500);
-  return json({ ok: true, accepted, refused });
+  return json<CompleteStyleGuidePdfTextReply>({ ok: true, accepted, refused });
 }
