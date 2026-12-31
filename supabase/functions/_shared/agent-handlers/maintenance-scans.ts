@@ -1,11 +1,13 @@
 /**
  * Clean-up scans: Illustrator files saved without PDF content, and blank previews.
  */
+import type { CompleteAiSentinelScanReply, CompleteBlankThumbCleanupReply, LoadAiIgnoreListReply, MarkAiIgnoredRequest, OkReply } from "../agent-contract.ts";
 import { finishBatch, heldBy } from "../agent-requests.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { err, json } from "../http.ts";
 import { markAiIgnored } from "../mark-ai-ignored.ts";
 import { serviceClient } from "../service-client.ts";
+import { objectList, optionalString, optionalText, requireBoolean, requireExactString, requireString } from "../validators.ts";
 
 // ── Route: complete-ai-sentinel-scan ────────────────────────────────
 
@@ -15,9 +17,14 @@ export async function handleCompleteAiSentinelScan(body: Record<string, unknown>
   const db = serviceClient();
   // A late report, or one of another agent, changes nothing.
   const scan = await heldBy(db, { id: agentId }, "AI_SENTINEL_SCAN");
-  if (!scan) return json({ ok: true });
+  if (!scan) return json<CompleteAiSentinelScanReply>({ ok: true });
 
-  const results = (body.results as Array<{ asset_id: string; filename: string; relative_path: string; is_sentinel: boolean }>) ?? [];
+  const results = objectList(body, "results").map((r) => ({
+    asset_id: requireString(r, "asset_id"),
+    filename: requireExactString(r, "filename"),
+    relative_path: requireExactString(r, "relative_path"),
+    is_sentinel: requireBoolean(r, "is_sentinel"),
+  }));
 
   const sentinelFiles = results.filter((r) => r.is_sentinel);
 
@@ -63,7 +70,7 @@ export async function handleCompleteAiSentinelScan(body: Record<string, unknown>
 
   await finishBatch(db, "AI_SENTINEL_SCAN", scan, agentId, { found: newFound, processed: newProcessed }, nextBatch);
 
-  return json({ ok: true, found: newFound, processed: newProcessed });
+  return json<CompleteAiSentinelScanReply>({ ok: true, found: newFound, processed: newProcessed });
 }
 
 // ── Route: complete-blank-thumb-cleanup ─────────────────────────────────────
@@ -74,9 +81,14 @@ export async function handleCompleteBlankThumbCleanup(body: Record<string, unkno
   const db = serviceClient();
   // A late report, or one of another agent, changes nothing.
   const cleanup = await heldBy(db, { id: agentId }, "BLANK_THUMB_CLEANUP");
-  if (!cleanup) return json({ ok: true });
+  if (!cleanup) return json<CompleteBlankThumbCleanupReply>({ ok: true });
 
-  const results = (body.results as Array<{ asset_id: string; thumbnail_url: string; file_type: string; relative_path: string; is_blank: boolean }>) ?? [];
+  const results = objectList(body, "results").map((r) => ({
+    asset_id: requireString(r, "asset_id"),
+    file_type: optionalString(r, "file_type"),
+    relative_path: requireExactString(r, "relative_path"),
+    is_blank: requireBoolean(r, "is_blank"),
+  }));
 
   const blankResults = results.filter((r) => r.is_blank);
 
@@ -115,7 +127,7 @@ export async function handleCompleteBlankThumbCleanup(body: Record<string, unkno
 
   await finishBatch(db, "BLANK_THUMB_CLEANUP", cleanup, agentId, counted, nextBatch);
 
-  return json({ ok: true, ...counted });
+  return json<CompleteBlankThumbCleanupReply>({ ok: true, ...counted });
 }
 
 // ── Routes: load-ai-ignore-list and mark-ai-ignored ─────────────────
@@ -127,18 +139,22 @@ export async function handleLoadAiIgnoreList() {
     .select("relative_path, reason, snoozed_until")
     .or("snoozed_until.is.null,snoozed_until.gt." + new Date().toISOString());
   if (error) return err(`load-ai-ignore-list failed: ${error.message}`, 500);
-  return json({ ok: true, ignores: data ?? [] });
+  return json<LoadAiIgnoreListReply>({ ok: true, ignores: data ?? [] });
 }
+
+const IGNORE_REASONS: MarkAiIgnoredRequest["reason"][] = ["no_pdf_compat", "pdf_sibling", "blank_render"];
 
 export async function handleMarkAiIgnored(body: Record<string, unknown>) {
   const db = serviceClient();
-  const relativePath = body.relative_path as string | undefined;
-  const reason = body.reason as string | undefined;
-  if (!relativePath || !reason) return err("relative_path and reason required", 400);
+  const relativePath = optionalText(body, "relative_path");
+  const sent = optionalString(body, "reason");
+  if (!relativePath || !sent) return err("relative_path and reason required", 400);
+  const reason = IGNORE_REASONS.find((known) => known === sent);
+  if (!reason) return err(`reason must be one of: ${IGNORE_REASONS.join(", ")}`, 400);
   try {
-    await markAiIgnored(db, relativePath, reason as "no_pdf_compat" | "pdf_sibling");
+    await markAiIgnored(db, relativePath, reason);
   } catch (e) {
     return err((e as Error).message, 500);
   }
-  return json({ ok: true });
+  return json<OkReply>({ ok: true });
 }

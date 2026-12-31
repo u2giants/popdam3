@@ -65,6 +65,12 @@ export function optionalCount(obj: Record<string, unknown>, key: string): number
   return obj[key] === undefined || obj[key] === null ? null : requireCount(obj, key);
 }
 
+export function requireBoolean(obj: Record<string, unknown>, key: string): boolean {
+  const v = obj[key];
+  if (typeof v !== "boolean") throw new Error(`Field ${key} must be true or false`);
+  return v;
+}
+
 /** Any text, kept exactly as sent. It may be empty. */
 export function requireText(obj: Record<string, unknown>, key: string): string {
   const v = obj[key];
@@ -80,21 +86,21 @@ export function optionalText(obj: Record<string, unknown>, key: string): string 
 /** Far more than an agent sends in one message. */
 export const LIST_LIMIT = 1000;
 
-function checkedList(obj: Record<string, unknown>, key: string, of: string, fits: (item: unknown) => boolean): unknown[] {
+function checkedList(obj: Record<string, unknown>, key: string, of: string, limit: number, fits: (item: unknown) => boolean): unknown[] {
   const v = obj[key] ?? [];
   if (!Array.isArray(v) || !v.every(fits)) throw new Error(`Field ${key} must be a list of ${of}`);
-  if (v.length > LIST_LIMIT) throw new Error(`Field ${key} must hold at most ${LIST_LIMIT}`);
+  if (v.length > limit) throw new Error(`Field ${key} must hold at most ${limit}`);
   return v;
 }
 
 /** A list of objects. Missing counts as empty. */
-export function objectList(obj: Record<string, unknown>, key: string): Record<string, unknown>[] {
-  return checkedList(obj, key, "objects", (item) => typeof item === "object" && item !== null && !Array.isArray(item)) as Record<string, unknown>[];
+export function objectList(obj: Record<string, unknown>, key: string, limit = LIST_LIMIT): Record<string, unknown>[] {
+  return checkedList(obj, key, "objects", limit, (item) => typeof item === "object" && item !== null && !Array.isArray(item)) as Record<string, unknown>[];
 }
 
 /** A list of texts. Missing counts as empty. */
 export function stringList(obj: Record<string, unknown>, key: string): string[] {
-  return checkedList(obj, key, "texts", (item) => typeof item === "string") as string[];
+  return checkedList(obj, key, "texts", LIST_LIMIT, (item) => typeof item === "string") as string[];
 }
 
 /** A date text the database can store. It is returned unchanged. */

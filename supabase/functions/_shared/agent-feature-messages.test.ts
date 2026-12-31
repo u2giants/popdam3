@@ -313,3 +313,116 @@ describe("transcribe-pdf-page", () => {
     return expectRefused("transcribe-pdf-page", body, reason);
   });
 });
+
+describe("clean-up scans", () => {
+  const file = { asset_id: "asset-1", relative_path: "Decor/ a.ai" };
+
+  it("ends an Illustrator scan with what was found", async () => {
+    database("bridge", {
+      agent_requests: [held("AI_SENTINEL_SCAN", { payload: { total_ai: 2, batch_size: 50, last_id: "asset-2", found: 0, processed: 0 } })],
+    });
+    const calls = recorded("bulk_insert_pdf_text_samples");
+    const results = [{ ...file, filename: " a.ai", is_sentinel: true }, { ...file, asset_id: "asset-2", filename: "b.ai", is_sentinel: false }];
+    for (const bad of [{ ...results[1], is_sentinel: "false" }, { ...results[1], filename: undefined }]) {
+      await expectRefused("complete-ai-sentinel-scan", { results: [results[0], bad] }, /is_sentinel|filename/);
+    }
+    expect(calls.bulk_insert_pdf_text_samples).toEqual([]);
+    expect(await send("complete-ai-sentinel-scan", { results })).toEqual({ status: 200, body: { ok: true, found: 1, processed: 2 } });
+    expect(calls.bulk_insert_pdf_text_samples[0].p_rows).toMatchObject([{ asset_id: "asset-1", filename: " a.ai", relative_path: file.relative_path }]);
+  });
+
+  it("ends a clean-up of blank pictures", async () => {
+    database("bridge", {
+      agent_requests: [held("BLANK_THUMB_CLEANUP", { payload: { total: 1, last_id: "asset-1", processed: 0, cleaned: 0 } })],
+      assets: [{ id: "asset-1", thumbnail_url: "https://example.test/a.jpg" }],
+      scanner_ai_ignores: [],
+    });
+    const result = { ...file, thumbnail_url: "https://example.test/a.jpg", file_type: "ai", is_blank: true };
+    await expectRefused("complete-blank-thumb-cleanup", { results: [{ ...result, is_blank: 1 }] }, /is_blank/);
+    await expectRefused("complete-blank-thumb-cleanup", { results: [{ ...result, asset_id: null }] }, /asset_id/);
+    expect(await send("complete-blank-thumb-cleanup", { results: [result] })).toEqual({ status: 200, body: { ok: true, processed: 1, cleaned: 1 } });
+    expect(state.db.rows("assets")[0]).toMatchObject({ thumbnail_url: null, thumbnail_error: "blank_render" });
+    expect(state.db.rows("scanner_ai_ignores")).toMatchObject([{ relative_path: file.relative_path, reason: "blank_render" }]);
+  });
+
+  it("marks a file to be ignored, for a known reason only", async () => {
+    database("bridge", { scanner_ai_ignores: [] });
+    const message = { relative_path: file.relative_path, reason: "blank_render" };
+    await expectRefused("mark-ai-ignored", { ...message, reason: "other" }, /reason must be one of/);
+    await expectRefused("mark-ai-ignored", { reason: "blank_render" }, /relative_path and reason required/);
+    expect(await send("mark-ai-ignored", message)).toEqual({ status: 200, body: { ok: true } });
+    expect(state.db.rows("scanner_ai_ignores")).toMatchObject([message]);
+  });
+});
+
+describe("compatibility audit", () => {
+  const picture = (id: string) => ({ id, relative_path: `Decor/${id}.ai`, thumbnail_url: `https://example.test/${id}.jpg` });
+
+  it("offers files, and refuses a position that is none", async () => {
+    database("windows-render", { assets: [{ ...picture("asset-1"), file_type: "ai", is_deleted: false }] });
+    const answer = await send("get-compat-audit-batch", { after_id: null });
+    expect(answer).toMatchObject({ status: 200, body: { ok: true, batch_size: 200, assets: [picture("asset-1")] } });
+    await expectRefused("get-compat-audit-batch", { after_id: 7 }, /after_id/);
+    await expectRefused("get-compat-audit-batch", { offset: -1 }, /offset/);
+  });
+
+  it("clears the pictures named, and nothing when one name is wrong", async () => {
+    database("windows-render", { assets: [picture("asset-1"), picture("asset-2")] });
+    await expectRefused("clear-compat-thumbnails", { asset_ids: ["asset-1", 7] }, /asset_ids/);
+    await expectRefused("clear-compat-thumbnails", { asset_ids: "asset-1" }, /asset_ids/);
+    expect(await send("clear-compat-thumbnails", { asset_ids: ["asset-1"] })).toEqual({ status: 200, body: { ok: true, cleared: 1 } });
+    expect(state.db.rows("assets").map((asset) => asset.thumbnail_error)).toEqual(["no_pdf_compat", undefined]);
+  });
+
+  it("keeps a preview of any length", async () => {
+    database("windows-render", { agent_requests: [held("COMPAT_AUDIT_PREVIEW")] });
+    const flagged = Array.from({ length: 1500 }, (_, n) => picture(`asset-${n}`));
+    await expectRefused("update-compat-audit-preview", { scanned: 1, flagged: ["asset-1"] }, /flagged/);
+    await expectRefused("complete-compat-audit-preview", { scanned: "1", flagged }, /scanned/);
+    expect(await send("update-compat-audit-preview", { scanned: 1, flagged: flagged.slice(0, 1) })).toEqual({ status: 200, body: { ok: true } });
+    expect(await send("complete-compat-audit-preview", { scanned: 2000, flagged })).toEqual({ status: 200, body: { ok: true } });
+    expect(state.db.rows("agent_requests")[0]).toMatchObject({ status: "done", result: { scanned: 2000, flagged } });
+  });
+
+  it("ends the audit", async () => {
+    database("windows-render", { agent_requests: [held("COMPAT_AUDIT")] });
+    await expectRefused("complete-compat-audit", { scanned: 2, cleared: -1 }, /cleared/);
+    expect(await send("complete-compat-audit", { scanned: 2, cleared: 1 })).toEqual({ status: 200, body: { ok: true } });
+    expect(state.db.rows("agent_requests")[0]).toMatchObject({ status: "done", result: { scanned: 2, cleared: 1 } });
+  });
+});
+
+describe("check-in receipts", () => {
+  const verified = { checkout_id: "checkout-1", outcome: "verified", final_hash: "hash-new", final_size: 10 };
+
+  beforeEach(() => {
+    database("bridge", {
+      asset_checkouts: [{ id: "checkout-1", asset_id: "asset-1", status: "verifying", source_provider: "seafile", verify_attempts: 0 }],
+      assets: [{ id: "asset-1", quick_hash: "hash-old", file_size: 5 }],
+    });
+  });
+
+  it("offers the check-ins that wait", async () => {
+    const answer = await send("claim-checkin-verifications", { limit: 10 });
+    expect(answer).toMatchObject({ status: 200, body: { ok: true, items: [{ checkout_id: "checkout-1", verify_attempts: 0, resolve_due: false }] } });
+  });
+
+  it("ends a confirmed check-in", async () => {
+    expect(await send("report-checkin-verification", verified)).toEqual({ status: 200, body: { ok: true, checkout_id: "checkout-1", status: "complete" } });
+    expect(state.db.rows("assets")[0]).toMatchObject({ quick_hash: "hash-new", file_size: 10 });
+  });
+
+  it.each(["foreign", "constructor"])("releases a check-in with the file state %s", async (disk_state) => {
+    const answer = await send("report-checkin-verification", { checkout_id: "checkout-1", outcome: "resolved", disk_state });
+    const resolution = disk_state === "foreign" ? "foreign" : "unknown";
+    expect(answer).toEqual({ status: 200, body: { ok: true, checkout_id: "checkout-1", status: "error", resolution } });
+    expect(state.db.rows("asset_checkouts")[0]).toMatchObject({ resolution: `unverified_released_${resolution}`, error_message: expect.any(String) });
+  });
+
+  it.each<[string, Json, RegExp]>([
+    ["no check-in", { checkout_id: undefined }, /checkout_id/],
+    ["an unknown outcome", { outcome: "maybe" }, /outcome/],
+    ["a size that is none", { final_size: "10" }, /final_size/],
+    ["a hash that is no text", { final_hash: 7 }, /final_hash/],
+  ])("refuses %s", (_what, more, reason) => expectRefused("report-checkin-verification", { ...verified, ...more }, reason));
+});
