@@ -11,7 +11,7 @@ The request and reply of every agent message are described once, in `supabase/fu
 
 When an agent version is released, add it to `supabase/functions/_shared/installed-agent-examples.ts`: what it sends and the reply fields it reads. `installed-agents.test.ts` then fails when a server change would break it.
 
-So far only the TIFF messages use the types on the server, and no agent does (#2108, steps 3 and 4). The server checks the fields it needs with the helpers in `supabase/functions/_shared/validators.ts`. No program here uses Zod.
+The server answers with these types and checks what it stores; the agents do not use them yet (#2108, step 4). The server checks the fields it needs with the helpers in `supabase/functions/_shared/validators.ts`. No program here uses Zod.
 
 ---
 
