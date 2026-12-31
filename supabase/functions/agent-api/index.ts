@@ -80,7 +80,6 @@ import {
   progress,
   recoverBatches,
   renewScanReport,
-  requestScan,
   takeNightlyCrawl,
   wakeForNext,
 } from "../_shared/agent-requests.ts";
@@ -92,7 +91,7 @@ import { type FileIdentity, moveMatchTier } from "../_shared/file-identity.ts";
 import { type DerivedMetadata, deriveMetadataFromPath, getCachedConfig } from "../_shared/metadata-derivation.ts";
 import { type LicensingResolution, resolveAuthoritativeLicensing } from "../_shared/licensing-resolution.ts";
 import { markAiIgnored } from "../_shared/mark-ai-ignored.ts";
-import { agentRecordFailure, changeAgentRecord, changeAllAgentRecords } from "../_shared/agent-metadata.ts";
+import { agentRecordFailure, changeAgentRecord } from "../_shared/agent-metadata.ts";
 import { sha256Hex, toHex } from "../_shared/crypto.ts";
 import {
   isActivePdfWork,
@@ -2046,37 +2045,6 @@ async function handleCompleteRender(body: Record<string, unknown>) {
   return json({ ok: true });
 }
 
-// ── Route: trigger-scan ─────────────────────────────────────────────
-
-async function handleTriggerScan(_body: Record<string, unknown>) {
-  const db = serviceClient();
-
-  // Clear abort flags on all agents
-  const cleared = await changeAllAgentRecords(db, "trigger-scan", { set: { scan_abort: false, force_stop: false } });
-  if (cleared) return cleared;
-
-  return json({ ok: true, request_id: await requestScan(db) });
-}
-
-// ── Route: get-scan-roots ───────────────────────────────────────────
-
-async function handleGetScanRoots(agentId: string) {
-  const db = serviceClient();
-  const agent = rowOrThrow(
-    await db
-      .from("agent_registrations")
-      .select("metadata")
-      .eq("id", agentId)
-      .maybeSingle(),
-    "the agent's status record",
-  );
-
-  if (!agent) return err("Agent not found", 404);
-
-  const metadata = (agent.metadata as Record<string, unknown>) || {};
-  return json({ ok: true, scan_roots: metadata.scan_roots || [] });
-}
-
 // ── Route: report-path-test ─────────────────────────────────────────
 
 async function handleReportPathTest(body: Record<string, unknown>, agentId: string) {
@@ -2600,71 +2568,6 @@ async function handlePair(body: Record<string, unknown>) {
     agent_key: rawKey,
     agent_type: pairing.agent_type,
   });
-}
-
-// ── Route: bootstrap (Windows agents use pairing_code instead) ─────────
-
-async function handleBootstrap(body: Record<string, unknown>) {
-  // Legacy Windows agents send bootstrap_token — map to pairing_code
-  const token = requireString(body, "bootstrap_token");
-  const agentName = optionalString(body, "agent_name") || "windows-render-agent";
-
-  return handlePair({
-    action: "pair",
-    pairing_code: token,
-    agent_name: agentName,
-  });
-}
-
-// (legacy handleBootstrap stub removed — the real one is above at handlePair delegation)
-
-async function handleNotifyBuild(
-  body: Record<string, unknown>,
-  req: Request,
-): Promise<Response> {
-  // Auth: compare x-deploy-key header against DEPLOY_WEBHOOK_KEY secret
-  const deployKey = req.headers.get("x-deploy-key");
-  const expectedKey = Deno.env.get("DEPLOY_WEBHOOK_KEY");
-
-  if (!expectedKey) {
-    return err("DEPLOY_WEBHOOK_KEY secret not configured", 500);
-  }
-  if (!deployKey || deployKey !== expectedKey) {
-    logAuth401("invalid_deploy_key", "notify-build", body, {
-      has_deploy_key: Boolean(deployKey),
-    });
-    return err("Invalid deploy key", 401);
-  }
-
-  const agentType = optionalString(body, "agent_type") ?? "windows-render";
-  const version = requireString(body, "version");
-  const downloadUrl = requireString(body, "download_url");
-  const checksum = optionalString(body, "checksum_sha256") || "";
-  const installerUrl = optionalString(body, "installer_url") || "";
-  const commitSha = optionalString(body, "commit_sha") || "";
-
-  const configKey = agentType === "bridge" ? "BRIDGE_LATEST_BUILD" : "WINDOWS_LATEST_BUILD";
-
-  const db = serviceClient();
-  const { error: upsertErr } = await db
-    .from("admin_config")
-    .upsert({
-      key: configKey,
-      value: {
-        version,
-        download_url: downloadUrl,
-        installer_url: installerUrl,
-        checksum_sha256: checksum,
-        commit_sha: commitSha,
-        published_at: new Date().toISOString(),
-      },
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "key" });
-
-  if (upsertErr) return err(upsertErr.message, 500);
-
-  console.log(`[notify-build] Updated ${configKey}: v${version} (${commitSha.slice(0, 7)})`);
-  return json({ ok: true, config_key: configKey, version });
 }
 
 // ── Route: claim-sibling-scan ────────────────────────────────────────
@@ -4412,11 +4315,6 @@ async function handleReportCheckinVerification(body: Record<string, unknown>) {
   });
 }
 
-/** No program is known to send these. If this line stays out of the logs, #2108 removes them. */
-function logUnexpectedCaller(action: string, agentId = "not signed in") {
-  console.warn(`[agent-api] unexpected caller of "${action}" from agent ${agentId}`);
-}
-
 corsServe(async (req: Request) => {
   if (req.method !== "POST") {
     return err("Method not allowed", 405);
@@ -4441,19 +4339,9 @@ corsServe(async (req: Request) => {
       return await handleRegister(req, body);
     }
 
-    // Bootstrap / pair don't require x-agent-key (unauthenticated pairing routes)
-    if (action === "bootstrap") {
-      logUnexpectedCaller(action);
-      return await handleBootstrap(body);
-    }
+    // Pairing has no x-agent-key yet: the one-time code is the proof
     if (action === "pair") {
       return await handlePair(body);
-    }
-
-    // Deploy webhook — authenticated via x-deploy-key header
-    if (action === "notify-build") {
-      logUnexpectedCaller(action);
-      return await handleNotifyBuild(body, req);
     }
 
     // get-latest-build is read-only (returns public GitHub release URLs) — no auth needed.
@@ -4486,12 +4374,6 @@ corsServe(async (req: Request) => {
         return await handleClaimRender(body, agentId);
       case "complete-render":
         return await handleCompleteRender(body);
-      case "trigger-scan":
-        logUnexpectedCaller(action, agentId);
-        return await handleTriggerScan(body);
-      case "get-scan-roots":
-        logUnexpectedCaller(action, agentId);
-        return await handleGetScanRoots(agentId);
       case "report-path-test":
         return await handleReportPathTest(body, agentId);
       case "report-dir-browse":
