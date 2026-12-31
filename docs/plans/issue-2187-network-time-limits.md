@@ -22,7 +22,7 @@ A fresh session starts at the first open row.
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
 | 1 | Find which Windows calls are slow on purpose | ✅ done | lead-only | [table](https://github.com/u2giants/popdam3/issues/2187#issuecomment-8071360827), December 25, 2026 |
-| 2 | Limit the Windows agent's calls | ✅ done | lead-only | [#2520](https://github.com/u2giants/popdam3/pull/2520), released December 26, 2026; [live proof](https://github.com/u2giants/popdam3/issues/2187#issuecomment-8124009283). Two test improvements: [#2556](https://github.com/u2giants/popdam3/issues/2556) |
+| 2 | Limit the Windows agent's calls | ✅ done | lead-only | [#2520](https://github.com/u2giants/popdam3/pull/2520), released December 26, 2026; [live proof](https://github.com/u2giants/popdam3/issues/2187#issuecomment-8124009283). The two test repairs in [#2556](https://github.com/u2giants/popdam3/issues/2556) passed locally in [#2703](https://github.com/u2giants/popdam3/pull/2703), pending the paired agent release. |
 | 3 | Limit the update download by silence | ✅ done | lead-only | [#2520](https://github.com/u2giants/popdam3/pull/2520); the agent has [updated itself](https://github.com/u2giants/popdam3/issues/2187#issuecomment-8124009283) since |
 | 4 | Limit the helper's ordinary calls | ✅ done | helper-ok | [#2524](https://github.com/u2giants/popdam3/pull/2524), Helper 1.4.33, released December 25, 2026; [installed Helpers updated themselves](https://github.com/u2giants/popdam3/actions/runs/51822030409) |
 | 5 | Limit uploads by silence | ✅ done | lead-only | [#2524](https://github.com/u2giants/popdam3/pull/2524), Helper 1.4.33, released December 25, 2026; [run against the real file server](https://github.com/u2giants/popdam3/issues/2187#issuecomment-8071778498) |
@@ -56,6 +56,7 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 - The thumbnail download in `admin-api/index.ts` (near line 182): [issue 2041](https://github.com/u2giants/popdam3/issues/2041).
 - The website's own `fetch` calls. A person is watching and can reload.
 - Changing how many times anything is retried.
+- Recovery of TIFF Compression jobs when the claiming agent never returns. Track that separately in [shared-db #8607](https://github.com/popcre/shared-db/issues/8607).
 - The worker. Only one of its 17 calls has no limit in the text search, and it appears to be a wrapper that receives one from its caller.
 
 ## 5. Current state of the code
