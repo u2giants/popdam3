@@ -339,3 +339,43 @@ export async function handleTriggerBlankThumbCleanup() {
 export async function handleGetBlankThumbCleanupStatus() {
   return json({ ok: true, cleanup: asScan(await current(serviceClient(), "BLANK_THUMB_CLEANUP")) });
 }
+
+/** Removes the results of these files. */
+export async function handleDismissAiSentinel(body: Record<string, unknown>) {
+  const assetIds = body.asset_ids as string[] | undefined;
+  if (!Array.isArray(assetIds) || assetIds.length === 0) return err("asset_ids required", 400);
+  const db = serviceClient();
+  const { error } = await db.from("pdf_text_samples").delete().in("asset_id", assetIds);
+  if (error) return err(error.message, 500);
+  return json({ ok: true, dismissed: assetIds.length });
+}
+
+/** Hides these files from the check until later. */
+export async function handleSnoozeAiSentinel(body: Record<string, unknown>) {
+  const assetIds = body.asset_ids as string[] | undefined;
+  if (!Array.isArray(assetIds) || assetIds.length === 0) return err("asset_ids required", 400);
+  const db = serviceClient();
+  const snoozeUntil = new Date(Date.now() + 21 * 24 * 60 * 60 * 1000).toISOString();
+  // Fetch the relative paths for these assets
+  const { data: assets, error: assetsErr } = await db
+    .from("assets")
+    .select("relative_path")
+    .in("id", assetIds);
+  if (assetsErr) return err(assetsErr.message, 500);
+  // Snooze first: once the samples are gone, the list no longer offers these files.
+  if (assets && assets.length > 0) {
+    okOrThrow(
+      await db.from("scanner_ai_ignores").upsert(
+        (assets as Array<{ relative_path: string }>).map((a) => ({
+          relative_path: a.relative_path,
+          reason: "snooze",
+          snoozed_until: snoozeUntil,
+        })),
+        { onConflict: "relative_path" },
+      ),
+      "the snooze",
+    );
+  }
+  okOrThrow(await db.from("pdf_text_samples").delete().in("asset_id", assetIds), "the sentinel list");
+  return json({ ok: true, snoozed: assetIds.length, until: snoozeUntil });
+}

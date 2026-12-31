@@ -8,14 +8,9 @@ import {
   saveIngestionRules,
 } from "../_shared/admin-handlers/ingestion-rules-handlers.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
-import { changeAgentRecord, changeAllAgentRecords } from "../_shared/agent-metadata.ts";
-import { findRunningConflict } from "../_shared/operation-constants.ts";
-import type { Json } from "../_shared/db-values.ts";
 import { serviceClient } from "../_shared/service-client.ts";
-import { countOrThrow, okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
-import { asScan, current, enqueue } from "../_shared/agent-requests.ts";
-import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared/validators.ts";
-import { fetchThumbnail, ThumbnailFetchError } from "../_shared/thumbnail-fetch.ts";
+import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
+import { optionalString, requireString } from "../_shared/validators.ts";
 import { formatPostgrestError, withRetry } from "../_shared/admin-utils.ts";
 import { upsertConfigRowsAtomically } from "../_shared/direct-batch-model.ts";
 import { CENTRAL_MODEL_CONFIG_KEYS, centralModelConfig } from "../_shared/central-model-config.ts";
@@ -64,7 +59,6 @@ import {
 } from "../_shared/admin-handlers/agent-handlers.ts";
 
 import { handleCountUntaggedAssets } from "../_shared/admin-handlers/ai-tagging-handlers.ts";
-import { rebuildCharacterStats } from "../_shared/character-stats.ts";
 
 import {
   handleBulkPropagateGroupTags,
@@ -125,9 +119,11 @@ import { handleDebugColdlionLookup, handleRepairInvalidPropertyNames } from "../
 
 import { handleDeleteAiPdfDuplicates, handleFindAiPdfDuplicates } from "../_shared/admin-handlers/ai-duplicate-handlers.ts";
 import {
+  handleDismissAiSentinel,
   handleGetAiSentinelStatus,
   handleGetBlankThumbCleanupStatus,
   handleRunAiSentinelCleanup,
+  handleSnoozeAiSentinel,
   handleTriggerAiSentinelScan,
   handleTriggerBlankThumbCleanup,
 } from "../_shared/admin-handlers/ai-sentinel-handlers.ts";
@@ -145,7 +141,6 @@ import {
   handleListAiTagBakeoffRuns,
   handleScoreAiTagBakeoffField,
 } from "../_shared/admin-handlers/tagging-comparison-handlers.ts";
-import { readConfig } from "../_shared/admin-handlers/stored-config.ts";
 import {
   handleGetPdfBackfillStatus,
   handleGetPopSgPdfBackfillStatus,
@@ -156,6 +151,11 @@ import {
   handleTriggerPopSgPdfBackfill,
 } from "../_shared/admin-handlers/pdf-backfill-handlers.ts";
 import { handleGetPdfTextSamples, handleResetPdfTextSample, handleTriggerPdfTextSample } from "../_shared/admin-handlers/pdf-text-sample-handlers.ts";
+import { handleBrowseStyleGuideFiles, handleGetStyleGuideCrawlStatus, handleTriggerStyleGuideCrawl } from "../_shared/admin-handlers/style-guide-handlers.ts";
+import { handleGetLatestAgentBuild, handleTriggerWindowsUpdate } from "../_shared/admin-handlers/agent-build-handlers.ts";
+import { handleRebuildCharacterStats, handleUpdateBulkOp } from "../_shared/admin-handlers/bulk-operation-handlers.ts";
+import { handleGetOpenrouterVisionModels } from "../_shared/admin-handlers/ai-model-handlers.ts";
+import { handleFetchThumbnailByUrl } from "../_shared/admin-handlers/thumbnail-handlers.ts";
 
 // ── Auth: JWT validation + PopDAM access ────────────────────────────
 
@@ -202,28 +202,6 @@ async function authenticateAdmin(
   const result = await requireAdmin(req, ADMIN_AUTH_OPTS);
   if (!result.ok) return authFailureResponse(result.reason);
   return { userId: result.userId };
-}
-
-async function handleFetchThumbnailByUrl(body: Record<string, unknown>): Promise<Response> {
-  const url = optionalString(body, "url");
-  if (!url) return err("Missing thumbnail URL", 400);
-  if (!isAllowedThumbnailUrl(url)) return err("Thumbnail URL is not allowed", 400);
-
-  let thumbnail: Awaited<ReturnType<typeof fetchThumbnail>>;
-  try {
-    thumbnail = await fetchThumbnail(url);
-  } catch (e) {
-    if (e instanceof ThumbnailFetchError) return err(e.message, e.status);
-    throw e;
-  }
-
-  return new Response(thumbnail.bytes, {
-    headers: {
-      "Content-Type": thumbnail.contentType,
-      "Cache-Control": "public, max-age=3600",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
 }
 
 // ── Route: get-config ───────────────────────────────────────────────
@@ -493,263 +471,6 @@ async function handleSetUserApps(req: Request, body: Record<string, unknown>, _u
   }
 
   return json({ ok: true, apps });
-}
-
-// ── Route: update-bulk-op (atomic single-op update via RPC) ─────────
-
-async function handleUpdateBulkOp(body: Record<string, unknown>) {
-  const opKey = body.op_key;
-  const opState = body.op_state;
-  if (typeof opKey !== "string" || !opKey) return err("op_key is required");
-  if (!opState || typeof opState !== "object") return err("op_state is required");
-
-  const onlyIfStatus = typeof body.only_if_status === "string" ? body.only_if_status : null;
-  const expectedRevision = typeof body.expected_revision === "number" ? body.expected_revision : null;
-  const db = serviceClient();
-
-  // Guard: a job may not start beside one it conflicts with. It may be queued: the worker
-  // starts a queued job only after the conflicting one has ended.
-  const newStatus = (opState as Record<string, unknown>).status;
-  if (newStatus === "running" || newStatus === "queued") {
-    const allOps = (await readConfig(db, "BULK_OPERATIONS") as Record<string, { status: string }> | null) ?? {};
-    const conflictingOp = findRunningConflict(opKey, allOps);
-    if (conflictingOp && newStatus === "running") {
-      return err(
-        `Cannot start '${opKey}': '${conflictingOp}' is currently running and writes to the same tables. Stop it first or wait for it to complete.`,
-        409,
-      );
-    }
-  }
-
-  const { data, error } = await db.rpc("update_bulk_operation", {
-    p_op_key: opKey,
-    p_op_state: opState as Json,
-    // These two may be null; the generated type only knows "left out".
-    p_only_if_status: onlyIfStatus as string,
-    p_expected_revision: expectedRevision as number,
-  });
-
-  if (error) return err(`update_bulk_operation failed: ${error.message}`, 500);
-  if (
-    data && typeof data === "object" && !Array.isArray(data) &&
-    "ok" in data && (data as Record<string, unknown>).ok === false
-  ) {
-    const reason = String((data as Record<string, unknown>).reason ?? "protected operation changed");
-    return err(`Operation update refused: ${reason}`, 409);
-  }
-  return json({ ok: true, operations: data });
-}
-
-// ── Route: rebuild-character-stats ──────────────────────────────────
-
-async function handleRebuildCharacterStats(body: Record<string, unknown>) {
-  const threshold = typeof body.threshold === "number" ? body.threshold : 3;
-  let stats: { total: number; priorityCount: number };
-  try {
-    stats = await rebuildCharacterStats(serviceClient(), threshold);
-  } catch (error) {
-    return err(error instanceof Error ? error.message : String(error), 500);
-  }
-  const { total, priorityCount } = stats;
-
-  return json({
-    ok: true,
-    total_characters_with_assets: total,
-    priority_characters: priorityCount,
-    threshold,
-    message: `${priorityCount} priority characters (appearing in ${threshold}+ assets) out of ${total} characters with any asset links`,
-  });
-}
-
-// ── Route: get-latest-agent-build ───────────────────────────────────
-
-async function handleGetLatestAgentBuild(body: Record<string, unknown>) {
-  const agentType = optionalString(body, "agent_type") ?? "windows-render";
-  const db = serviceClient();
-
-  const configKey = agentType === "bridge" ? "BRIDGE_LATEST_BUILD" : "WINDOWS_LATEST_BUILD";
-
-  const val = await readConfig(db, configKey);
-
-  if (!val) {
-    const repoBase = "https://github.com/u2giants/popdam3/releases";
-    return json({
-      ok: true,
-      latest_version: "0.0.0",
-      sha: null,
-      download_url: agentType === "bridge"
-        ? `${repoBase}/latest/download/popdam-bridge-agent.tar.gz`
-        : `${repoBase}/latest/download/popdam-windows-agent-dist.zip`,
-      checksum_sha256: "",
-      release_notes: "",
-      published_at: null,
-    });
-  }
-
-  return json({
-    ok: true,
-    latest_version: val.version || "0.0.0",
-    // The git sha of the published build — the immutable identity the UI compares
-    // the agent's running build_sha against to detect drift (version strings lie).
-    sha: val.sha || null,
-    download_url: val.download_url || "",
-    checksum_sha256: val.checksum_sha256 || "",
-    release_notes: val.release_notes || "",
-    published_at: val.published_at || null,
-  });
-}
-
-// ── Route: trigger-windows-update ───────────────────────────────────
-
-async function handleTriggerWindowsUpdate(
-  body: Record<string, unknown>,
-  userId: string,
-) {
-  const agentId = optionalString(body, "agent_id");
-  const db = serviceClient();
-  const change = { set: { trigger_update: true, update_requested_by: userId, update_requested_at: new Date().toISOString() } };
-
-  const failed = agentId
-    ? await changeAgentRecord(db, "trigger-windows-update", agentId, change)
-    : await changeAllAgentRecords(db, "trigger-windows-update", change, "windows-render");
-  if (failed instanceof Response) return failed;
-
-  return json({ ok: true });
-}
-
-// ── Route: trigger-style-guide-crawl ────────────────────────────────
-
-async function handleTriggerStyleGuideCrawl(userId: string) {
-  const { id } = await enqueue(serviceClient(), "STYLE_GUIDE_CRAWL", {}, { requestedBy: userId });
-  return json({ ok: true, request_id: id });
-}
-
-// ── Route: get-style-guide-crawl-status ─────────────────────────────
-
-async function handleGetStyleGuideCrawlStatus() {
-  const db = serviceClient();
-
-  const request = asScan(await current(db, "STYLE_GUIDE_CRAWL"));
-
-  const recentRuns = rowOrThrow(
-    await db.from("style_guide_crawl_runs").select("*").order("created_at", { ascending: false }).limit(5),
-    "the crawls",
-  ) ?? [];
-
-  const totalActive = countOrThrow(
-    await db.from("style_guide_files").select("*", { count: "exact", head: true }).eq("is_active", true),
-    "the number of style guide files",
-  );
-
-  return json({ ok: true, request, last_run: recentRuns[0] ?? null, recent_runs: recentRuns, total_active_files: totalActive });
-}
-
-// ── Route: browse-style-guide-files ─────────────────────────────────
-
-async function handleBrowseStyleGuideFiles(body: Record<string, unknown>) {
-  const db = serviceClient();
-  const page = Math.max(1, Number(body.page) || 1);
-  const pageSize = Math.min(100, Math.max(10, Number(body.page_size) || 50));
-  const search = (body.search as string || "").trim();
-  const styleGuideFolder = (body.style_guide_folder as string || "").trim();
-  const extension = (body.extension as string || "").trim();
-
-  let query = db.from("style_guide_files")
-    .select(
-      "id,root_label,relative_path,directory_path,filename,basename_no_ext,file_extension,property_folder,style_guide_folder,size_bytes,modified_at,is_active",
-      { count: "exact" },
-    )
-    .eq("is_active", true)
-    .order("style_guide_folder", { ascending: true })
-    .order("filename", { ascending: true })
-    .range((page - 1) * pageSize, page * pageSize - 1);
-
-  if (search) {
-    query = query.ilike("filename", `%${search}%`);
-  }
-  if (styleGuideFolder) {
-    query = query.eq("style_guide_folder", styleGuideFolder);
-  }
-  if (extension) {
-    query = query.eq("file_extension", extension.toLowerCase());
-  }
-
-  const { data: files, count, error: qErr } = await query;
-  if (qErr) throw qErr;
-
-  // Get distinct style guide folders for filter dropdown
-  const folders = rowOrThrow(
-    await db.from("style_guide_files")
-      .select("style_guide_folder")
-      .eq("is_active", true)
-      .order("style_guide_folder")
-      .limit(500),
-    "the style guide folders",
-  );
-
-  const uniqueFolders = [...new Set((folders || []).map((f: { style_guide_folder: string | null }) => f.style_guide_folder).filter(Boolean))];
-
-  // Get distinct extensions
-  const exts = rowOrThrow(
-    await db.from("style_guide_files")
-      .select("file_extension")
-      .eq("is_active", true)
-      .not("file_extension", "is", null)
-      .order("file_extension")
-      .limit(100),
-    "the file types",
-  );
-
-  const uniqueExts = [...new Set((exts || []).map((e) => e.file_extension))];
-
-  return json({
-    ok: true,
-    files: files || [],
-    total: count ?? 0,
-    page,
-    page_size: pageSize,
-    folders: uniqueFolders,
-    extensions: uniqueExts,
-  });
-}
-
-// ── Route: get-openrouter-vision-models (reads central POP Admin catalog cache) ─
-
-async function handleGetOpenrouterVisionModels() {
-  const db = serviceClient();
-  const { data: rows, error } = await db
-    .schema("core")
-    .from("ai_provider_catalog_cache")
-    .select("provider_id, models_json, warning, last_error");
-  if (error) {
-    return json({
-      ok: true,
-      models: [],
-      catalog_warning: `AI catalog cache unavailable: ${error.message}`,
-      provider_errors: {},
-    });
-  }
-  const models: Array<Record<string, unknown>> = [];
-  const providerErrors: Record<string, string> = {};
-  let catalogWarning: string | null = null;
-  for (const row of (rows ?? []) as Array<{ provider_id: string; models_json?: unknown[]; warning?: string | null; last_error?: string | null }>) {
-    if (Array.isArray(row.models_json)) {
-      for (const item of row.models_json) {
-        if (item && typeof item === "object") models.push(item as Record<string, unknown>);
-      }
-    }
-    const issue = row.last_error || row.warning;
-    if (issue) {
-      providerErrors[row.provider_id] = issue;
-      if (row.provider_id === "openrouter" && !catalogWarning) catalogWarning = issue;
-    }
-  }
-  return json({
-    ok: true,
-    models,
-    catalog_warning: catalogWarning,
-    provider_errors: providerErrors,
-  });
 }
 
 // ── Main router ─────────────────────────────────────────────────────
@@ -1087,42 +808,10 @@ corsServe(async (req: Request) => {
         return await handleGetAiSentinelStatus();
       case "run-ai-sentinel-cleanup":
         return await handleRunAiSentinelCleanup(body);
-      case "dismiss-ai-sentinel": {
-        const assetIds = body.asset_ids as string[] | undefined;
-        if (!Array.isArray(assetIds) || assetIds.length === 0) return err("asset_ids required", 400);
-        const db = serviceClient();
-        const { error } = await db.from("pdf_text_samples").delete().in("asset_id", assetIds);
-        if (error) return err(error.message, 500);
-        return json({ ok: true, dismissed: assetIds.length });
-      }
-      case "snooze-ai-sentinel": {
-        const assetIds = body.asset_ids as string[] | undefined;
-        if (!Array.isArray(assetIds) || assetIds.length === 0) return err("asset_ids required", 400);
-        const db = serviceClient();
-        const snoozeUntil = new Date(Date.now() + 21 * 24 * 60 * 60 * 1000).toISOString();
-        // Fetch the relative paths for these assets
-        const { data: assets, error: assetsErr } = await db
-          .from("assets")
-          .select("relative_path")
-          .in("id", assetIds);
-        if (assetsErr) return err(assetsErr.message, 500);
-        // Snooze first: once the samples are gone, the list no longer offers these files.
-        if (assets && assets.length > 0) {
-          okOrThrow(
-            await db.from("scanner_ai_ignores").upsert(
-              (assets as Array<{ relative_path: string }>).map((a) => ({
-                relative_path: a.relative_path,
-                reason: "snooze",
-                snoozed_until: snoozeUntil,
-              })),
-              { onConflict: "relative_path" },
-            ),
-            "the snooze",
-          );
-        }
-        okOrThrow(await db.from("pdf_text_samples").delete().in("asset_id", assetIds), "the sentinel list");
-        return json({ ok: true, snoozed: assetIds.length, until: snoozeUntil });
-      }
+      case "dismiss-ai-sentinel":
+        return await handleDismissAiSentinel(body);
+      case "snooze-ai-sentinel":
+        return await handleSnoozeAiSentinel(body);
       case "trigger-ai-sentinel-scan":
         return await handleTriggerAiSentinelScan(body);
       case "trigger-blank-thumb-cleanup":
