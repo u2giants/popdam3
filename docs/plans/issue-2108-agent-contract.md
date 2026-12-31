@@ -23,8 +23,13 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | List every message as it is | ✅ done | helper-ok | [#2465](https://github.com/u2giants/popdam3/pull/2465): `_shared/agent-contract.ts` holds all 69 messages; its test asks the real router and was seen to fail for a missing one |
 | 2 | Correct the guide | ✅ done | lead-only | [#2465](https://github.com/u2giants/popdam3/pull/2465): the table in `docs/API_CONTRACTS.md` is made from that file; the same test was seen to fail for a missing row |
+<<<<<<< HEAD
 | 3 | Use the types on the server | 🔄 in progress | lead-only | One pull request per feature: TIFF first, then #2815 and #2818 to #2822. Each feature has good and bad messages in `agent-feature-messages.test.ts`. Left: the reply of `claim-hygiene-scan`, in `agent-api/index.ts` until issue 2057 closes |
 | 4 | Use the types in the agents | 🔄 in progress | helper-ok | [#2823](https://github.com/u2giants/popdam3/pull/2823): both agents are built from a generated copy of the description, and every call is checked against it. Open until both released versions check in |
+=======
+| 3 | Use the types on the server | 🔄 in progress | lead-only | One pull request per feature: TIFF first, then #2815 and #2818 to #2822. Each feature has good and bad messages in `agent-feature-messages.test.ts`. Open until the last of them is live |
+| 4 | Use the types in the agents | ⬜ open | helper-ok | none yet |
+>>>>>>> claude/2108-heartbeat
 | 5 | Test old agents against the new server | ✅ done | lead-only | `_shared/installed-agents.test.ts` sends the messages of the installed agents (now bridge 1.17.26 and Windows 0.17.7.282) to the real router; breaking the server in 30 ways, one at a time and `config` first, each made a named test fail |
 | 6 | Remove messages nobody sends | ✅ done | lead-only | All 13 removed: nine in [#2533](https://github.com/u2giants/popdam3/pull/2533) after the [first search](https://github.com/u2giants/popdam3/issues/2108#issuecomment-8070414851), the last four after the [log and source search of December 31, 2026](https://github.com/u2giants/popdam3/issues/2108#issuecomment-8257715016) |
 | 7 | Prove it live | ⬜ open | lead-only | none yet |
