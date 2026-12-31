@@ -18,6 +18,26 @@ Production Tracking builds needed-by dates backward from the applicable committe
 
 The label shown to users must identify which anchor is being used. A field must not be called Delivery Date when it actually stores Ship Date or Due Date.
 
+## What sales is told about an order at risk or late
+
+**Status:** Settled (Albert Hazan, chat, 2026-10-02)
+
+> "we like to be 5 business days early on every order. if we're 1-4 business days early we're 'at risk'. if we're 100% on-time, we're late."
+
+> "don't give sales the actual number of days for 'at-risk'. For 'late' add 2 to the number and give that number"
+
+Albert approved the finished message wording the same day, 12:04 PM EDT: "sales wording approved".
+
+| Projected ship date against the promise date | What sales is told |
+|---|---|
+| 5 or more business days early | Nothing |
+| 1 to 4 business days early | "At risk", with no number of days |
+| On the promise date or later | "Late", with the real number of business days late plus 2 |
+
+- On the promise date itself the number sales sees is 2.
+- Do not show sales a projected ship date or the days late of each step. Either one gives away the real number.
+- **Limit:** this covers messages to sales only. Production and the factory get the real number of days late.
+
 ## Item-level and order-level dates
 
 Licensing history is Item/SKU-specific. Current factory-production dates are Purchase-Order-level and may be displayed under each SKU for context, but they remain inherited order dates. The display must not imply that every SKU has independently recorded factory dates.

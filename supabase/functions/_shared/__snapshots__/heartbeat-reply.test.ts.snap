@@ -1,0 +1,1024 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`heartbeat reply is unchanged: bridge > PDF backfill runs 1`] = `""`;
+
+exports[`heartbeat reply is unchanged: bridge > PDF re-read runs 1`] = `""`;
+
+exports[`heartbeat reply is unchanged: bridge > PopSG PDF text runs 1`] = `""`;
+
+exports[`heartbeat reply is unchanged: bridge > a finished PDF backfill is due 1`] = `""`;
+
+exports[`heartbeat reply is unchanged: bridge > a finished PopSG run is due 1`] = `""`;
+
+exports[`heartbeat reply is unchanged: bridge > a full report 1`] = `
+"response.config.ai.ai_task_models.pdf_extraction_fallback = "z-ai/b"
+response.config.ai.model_pool = (gone)
+response.config.ai.model_pool_refusals = (gone)
+writes.0.payload.p_set.last_error = "fixture error"
+writes.0.payload.p_set.last_error_at = "2026-12-30T15:00:00.000Z"
+record.last_error = "fixture error"
+record.last_error_at = "2026-12-30T15:00:00.000Z"
+response.config.ai.ai_task_models.pdf_extraction = "meta-direct/a"
+response.config.ai.ai_task_models.vision_tagging = "vendor/c"
+response.config.ai.ai_task_models.vision_tagging_fallback = ""
+response.config.ai.ai_task_models.vision_tagging_provider = "pin"
+response.config.ai.model_pool.openrouter.0 = "z-ai/b"
+response.config.ai.model_pool.openrouter.1 = "vendor/c"
+response.config.ai.model_pool_refusals.0 = "Model \\"meta-direct/a\\" is not in the Model Pool (meta-direct). Tick it in Settings → AI Settings → Step 1 · Model Pool before it can run."
+response.config.ai.model_pool_refusals.1 = "Model \\"vendor/d\\" is not in the Model Pool (openrouter). Tick it in Settings → AI Settings → Step 1 · Model Pool before it can run."
+writes.0.payload.p_set.last_counters.files = 2
+writes.0.payload.p_set.counter_history.0.files = 2
+writes.0.payload.p_set.version_info.image_tag = null
+writes.0.payload.p_set.version_info.version = "1.0.0"
+writes.0.payload.p_set.version_info.build_sha = null
+writes.0.payload.p_set.version_info.update_available = null
+writes.0.payload.p_set.version_info.latest_version = null
+writes.0.payload.p_set.version_info.last_update_check = null
+writes.0.payload.p_set.version_info.updating = false
+writes.0.payload.p_set.version_info.update_error = null
+writes.0.payload.p_set.version_info.runtime_id = "r"
+writes.0.payload.p_set.version_info.node_version = null
+writes.0.payload.p_set.version_info.installer_needed = null
+writes.0.payload.p_set.version_info.last_reported_at = "2026-12-30T15:00:00.000Z"
+writes.0.payload.p_set.version_info.deployed_at = "2026-12-30T15:00:00.000Z"
+writes.0.payload.p_set.health.healthy = true
+writes.0.payload.p_set.health.nas_healthy = true
+writes.0.payload.p_set.health.last_preflight_error = null
+writes.0.payload.p_set.health.last_preflight_at = null
+writes.0.payload.p_set.diagnostics.root = "ok"
+writes.0.payload.p_set.diagnostics.last_reported_at = "2026-12-30T15:00:00.000Z"
+writes.0.payload.p_set.log_tail.0 = "a"
+writes.0.payload.p_set.log_tail.1 = "b"
+writes.0.payload.p_set.ocr_indra.state = "ready"
+record.last_counters.files = 2
+record.counter_history.0.files = 2
+record.version_info.image_tag = null
+record.version_info.version = "1.0.0"
+record.version_info.build_sha = null
+record.version_info.update_available = null
+record.version_info.latest_version = null
+record.version_info.last_update_check = null
+record.version_info.updating = false
+record.version_info.update_error = null
+record.version_info.runtime_id = "r"
+record.version_info.node_version = null
+record.version_info.installer_needed = null
+record.version_info.last_reported_at = "2026-12-30T15:00:00.000Z"
+record.version_info.deployed_at = "2026-12-30T15:00:00.000Z"
+record.health.healthy = true
+record.health.nas_healthy = true
+record.health.last_preflight_error = null
+record.health.last_preflight_at = null
+record.diagnostics.root = "ok"
+record.diagnostics.last_reported_at = "2026-12-30T15:00:00.000Z"
+record.log_tail.0 = "a"
+record.log_tail.1 = "b"
+record.ocr_indra.state = "ready""
+`;
+
+exports[`heartbeat reply is unchanged: bridge > a scan that runs already 1`] = `
+"writes.2.payload.p_kinds.5 = "STYLE_GUIDE_CRAWL"
+writes.2.payload.p_kinds.6 = "COMPAT_AUDIT"
+writes.2.payload.p_kinds.7 = "COMPAT_AUDIT_PREVIEW"
+writes.2.payload.p_kinds.8 = "AI_SENTINEL_SCAN"
+writes.2.payload.p_kinds.9 = "BLANK_THUMB_CLEANUP"
+writes.2.payload.p_kinds.10 = "AGENT_UPDATE"
+writes.2.payload.p_kinds.11 = (gone)"
+`;
+
+exports[`heartbeat reply is unchanged: bridge > a stopped agent 1`] = `
+"response.commands.abort_scan = true
+writes.2.payload.p_kinds.5 = "STYLE_GUIDE_CRAWL"
+writes.2.payload.p_kinds.6 = "COMPAT_AUDIT"
+writes.2.payload.p_kinds.7 = "COMPAT_AUDIT_PREVIEW"
+writes.2.payload.p_kinds.8 = "AI_SENTINEL_SCAN"
+writes.2.payload.p_kinds.9 = "BLANK_THUMB_CLEANUP"
+writes.2.payload.p_kinds.10 = "AGENT_UPDATE"
+writes.2.payload.p_kinds.11 = (gone)
+record.scan_abort = true
+record.force_stop = true"
+`;
+
+exports[`heartbeat reply is unchanged: bridge > a used bootstrap token 1`] = `
+"writes.2.table = "admin_config"
+writes.2.action = "delete"
+writes.2.payload.p_agent_id = (gone)
+writes.2.payload.p_kinds.0 = (gone)
+writes.2.payload.p_kinds.1 = (gone)
+writes.2.payload.p_kinds.2 = (gone)
+writes.2.payload.p_kinds.3 = (gone)
+writes.2.payload.p_kinds.4 = (gone)
+writes.2.payload.p_kinds.5 = (gone)
+writes.2.payload.p_kinds.6 = (gone)
+writes.2.payload.p_kinds.7 = (gone)
+writes.2.payload.p_kinds.8 = (gone)
+writes.2.payload.p_kinds.9 = (gone)
+writes.2.payload.p_kinds.10 = (gone)
+writes.2.payload.p_kinds.11 = (gone)
+writes.2.payload.p_only_if_named.0 = (gone)
+writes.2.filters = (gone)
+writes.2.payload = undefined
+writes.2.filters.key = "WINDOWS_BOOTSTRAP_TOKEN"
+writes.3.table = "agent_requests"
+writes.3.action = "claim"
+writes.3.payload.p_agent_id = "fixture-agent"
+writes.3.payload.p_kinds.0 = "PDF_TEXT_SAMPLE"
+writes.3.payload.p_kinds.1 = "SNAPSHOT_VERSIONS"
+writes.3.payload.p_kinds.2 = "SNAPSHOT_RESTORE"
+writes.3.payload.p_kinds.3 = "DIR_BROWSE"
+writes.3.payload.p_kinds.4 = "PATH_TEST"
+writes.3.payload.p_kinds.5 = "SCAN"
+writes.3.payload.p_kinds.6 = "STYLE_GUIDE_CRAWL"
+writes.3.payload.p_kinds.7 = "COMPAT_AUDIT"
+writes.3.payload.p_kinds.8 = "COMPAT_AUDIT_PREVIEW"
+writes.3.payload.p_kinds.9 = "AI_SENTINEL_SCAN"
+writes.3.payload.p_kinds.10 = "BLANK_THUMB_CLEANUP"
+writes.3.payload.p_kinds.11 = "AGENT_UPDATE"
+writes.3.payload.p_only_if_named.0 = "PDF_TEXT_SAMPLE"
+writes.3.filters = {}"
+`;
+
+exports[`heartbeat reply is unchanged: bridge > an old Windows agent 1`] = `"response.commands.trigger_pdf_backfill = true"`;
+
+exports[`heartbeat reply is unchanged: bridge > commands put off 1`] = `
+"response.commands.trigger_update = true
+response.commands.force_restart = true
+response.commands.force_apply_update = true
+response.commands.force_stop_jobs = true
+writes.2.table = "agent_registrations"
+writes.2.action = "apply"
+writes.2.payload.p_kinds.0 = (gone)
+writes.2.payload.p_kinds.1 = (gone)
+writes.2.payload.p_kinds.2 = (gone)
+writes.2.payload.p_kinds.3 = (gone)
+writes.2.payload.p_kinds.4 = (gone)
+writes.2.payload.p_kinds.5 = (gone)
+writes.2.payload.p_kinds.6 = (gone)
+writes.2.payload.p_kinds.7 = (gone)
+writes.2.payload.p_kinds.8 = (gone)
+writes.2.payload.p_kinds.9 = (gone)
+writes.2.payload.p_kinds.10 = (gone)
+writes.2.payload.p_kinds.11 = (gone)
+writes.2.payload.p_only_if_named.0 = (gone)
+writes.2.filters = (gone)
+record.update_requested_by = (gone)
+record.update_requested_at = (gone)
+writes.2.payload.p_set.trigger_update = false
+writes.2.payload.p_set.force_restart = false
+writes.2.payload.p_set.force_apply_update = false
+writes.2.payload.p_set.force_stop_jobs = false
+writes.2.payload.p_unset.0 = "update_requested_by"
+writes.2.payload.p_unset.1 = "update_requested_at"
+writes.2.payload.p_heartbeat_at = null
+writes.2.filters.id = "fixture-agent"
+writes.3.table = "agent_requests"
+writes.3.action = "claim"
+writes.3.payload.p_agent_id = "fixture-agent"
+writes.3.payload.p_kinds.0 = "PDF_TEXT_SAMPLE"
+writes.3.payload.p_kinds.1 = "SNAPSHOT_VERSIONS"
+writes.3.payload.p_kinds.2 = "SNAPSHOT_RESTORE"
+writes.3.payload.p_kinds.3 = "DIR_BROWSE"
+writes.3.payload.p_kinds.4 = "PATH_TEST"
+writes.3.payload.p_kinds.5 = "SCAN"
+writes.3.payload.p_kinds.6 = "STYLE_GUIDE_CRAWL"
+writes.3.payload.p_kinds.7 = "COMPAT_AUDIT"
+writes.3.payload.p_kinds.8 = "COMPAT_AUDIT_PREVIEW"
+writes.3.payload.p_kinds.9 = "AI_SENTINEL_SCAN"
+writes.3.payload.p_kinds.10 = "BLANK_THUMB_CLEANUP"
+writes.3.payload.p_kinds.11 = "AGENT_UPDATE"
+writes.3.payload.p_only_if_named.0 = "PDF_TEXT_SAMPLE"
+writes.3.filters = {}"
+`;
+
+exports[`heartbeat reply is unchanged: bridge > every one-shot command 1`] = `
+"response.commands.trigger_update = true
+response.commands.force_restart = true
+response.commands.force_apply_update = true
+response.commands.force_stop_jobs = true
+writes.2.table = "agent_registrations"
+writes.2.action = "apply"
+writes.2.payload.p_kinds.0 = (gone)
+writes.2.payload.p_kinds.1 = (gone)
+writes.2.payload.p_kinds.2 = (gone)
+writes.2.payload.p_kinds.3 = (gone)
+writes.2.payload.p_kinds.4 = (gone)
+writes.2.payload.p_kinds.5 = (gone)
+writes.2.payload.p_kinds.6 = (gone)
+writes.2.payload.p_kinds.7 = (gone)
+writes.2.payload.p_kinds.8 = (gone)
+writes.2.payload.p_kinds.9 = (gone)
+writes.2.payload.p_kinds.10 = (gone)
+writes.2.payload.p_kinds.11 = (gone)
+writes.2.payload.p_only_if_named.0 = (gone)
+writes.2.filters = (gone)
+record.update_requested_by = (gone)
+record.update_requested_at = (gone)
+writes.2.payload.p_set.trigger_update = false
+writes.2.payload.p_set.force_restart = false
+writes.2.payload.p_set.force_apply_update = false
+writes.2.payload.p_set.force_stop_jobs = false
+writes.2.payload.p_unset.0 = "update_requested_by"
+writes.2.payload.p_unset.1 = "update_requested_at"
+writes.2.payload.p_heartbeat_at = null
+writes.2.filters.id = "fixture-agent"
+writes.3.table = "agent_requests"
+writes.3.action = "claim"
+writes.3.payload.p_agent_id = "fixture-agent"
+writes.3.payload.p_kinds.0 = "PDF_TEXT_SAMPLE"
+writes.3.payload.p_kinds.1 = "SNAPSHOT_VERSIONS"
+writes.3.payload.p_kinds.2 = "SNAPSHOT_RESTORE"
+writes.3.payload.p_kinds.3 = "DIR_BROWSE"
+writes.3.payload.p_kinds.4 = "PATH_TEST"
+writes.3.payload.p_kinds.5 = "SCAN"
+writes.3.payload.p_kinds.6 = "STYLE_GUIDE_CRAWL"
+writes.3.payload.p_kinds.7 = "COMPAT_AUDIT"
+writes.3.payload.p_kinds.8 = "COMPAT_AUDIT_PREVIEW"
+writes.3.payload.p_kinds.9 = "AI_SENTINEL_SCAN"
+writes.3.payload.p_kinds.10 = "BLANK_THUMB_CLEANUP"
+writes.3.payload.p_kinds.11 = "AGENT_UPDATE"
+writes.3.payload.p_only_if_named.0 = "PDF_TEXT_SAMPLE"
+writes.3.filters = {}"
+`;
+
+exports[`heartbeat reply is unchanged: bridge > idle 1`] = `
+"response.ok = true
+response.config.do_spaces.key = "fixture-key"
+response.config.do_spaces.secret = "fixture-secret"
+response.config.do_spaces.bucket = "bucket"
+response.config.do_spaces.region = "region"
+response.config.do_spaces.endpoint = "https://spaces.invalid"
+response.config.do_spaces.public_base_url = "https://public.invalid"
+response.config.scanning.container_mount_root = "/mnt"
+response.config.scanning.nas_host_path = "/host"
+response.config.scanning.roots.0 = "/mnt/a"
+response.config.scanning.roots.1 = "/mnt/b/"
+response.config.scanning.batch_size = 7
+response.config.scanning.scan_min_date = null
+response.config.scanning.allowed_subfolders = []
+response.config.scanning.ingestion_rules.0.kind = "folder"
+response.config.scanning.ingestion_rules.0.value = "x"
+response.config.scanning.adaptive_polling.idle_seconds = 11
+response.config.scanning.adaptive_polling.active_seconds = 5
+response.config.resource_guard.cpu_percentage_limit = 90
+response.config.resource_guard.memory_limit_mb = 512
+response.config.resource_guard.concurrency = 5
+response.config.auto_scan.enabled = true
+response.config.auto_scan.interval_hours = 3
+response.config.windows_render_mode = "fallback_only"
+response.config.nas_file_activity.url = "https://activity.invalid"
+response.config.windows_render_policy = null
+response.config.windows_healthy = true
+response.config.pending_render_jobs = 0
+response.config.windows_agent.nas_host = ""
+response.config.windows_agent.nas_share = ""
+response.config.windows_agent.nas_username = ""
+response.config.windows_agent.nas_password = ""
+response.config.windows_agent.nas_mount_path = ""
+response.config.windows_agent.sg_nas_host = ""
+response.config.windows_agent.sg_nas_share = ""
+response.config.windows_agent.sg_nas_mount_path = ""
+response.config.windows_agent.sg_nas_username = ""
+response.config.windows_agent.sg_nas_password = ""
+response.config.windows_agent.render_concurrency = 0
+response.config.style_guide_scanning.roots.0 = "/mnt/sg"
+response.config.helper_root_mappings.0.root_id = "a"
+response.config.helper_root_mappings.0.display_name = "a"
+response.config.helper_root_mappings.0.server_path = "/mnt/a"
+response.config.helper_root_mappings.1.root_id = "b"
+response.config.helper_root_mappings.1.display_name = "b"
+response.config.helper_root_mappings.1.server_path = "/mnt/b/"
+response.config.ai.anthropic_api_key = ""
+response.config.ai.google_ai_api_key = ""
+response.config.ai.openai_api_key = ""
+response.config.ai.openrouter_api_key = ""
+response.config.ai.openai_route = "direct"
+response.config.ai.scaledown_api_key = ""
+response.config.ai.straitly_api_key = ""
+response.config.ai.key_status = {}
+response.config.ai.key_errors = {}
+response.config.ai.models = []
+response.config.ai.ai_task_models.pdf_extraction_fallback = ""
+response.config.ai.pdf_extraction = null
+response.config.ai.model_pool = null
+response.config.ai.model_pool_refusals = []
+response.commands.force_scan = false
+response.commands.scan_session_id = null
+response.commands.abort_scan = false
+response.commands.test_paths = null
+response.commands.browse_dir = null
+response.commands.snapshot_versions = null
+response.commands.snapshot_restore = null
+response.commands.check_update = false
+response.commands.apply_update = false
+response.commands.trigger_update = false
+response.commands.force_restart = false
+response.commands.force_apply_update = false
+response.commands.force_stop_jobs = false
+response.commands.repair_pairing_code = null
+response.commands.trigger_style_guide_crawl = false
+response.commands.trigger_pdf_backfill = false
+response.commands.trigger_popsg_pdf_backfill = false
+writes.0.table = "agent_registrations"
+writes.0.action = "apply"
+writes.0.payload.p_agent_id = "fixture-agent"
+writes.0.payload.p_set.last_error = null
+writes.0.payload.p_set.last_error_at = null
+writes.0.payload.p_set.counter_history.0.ts = "2026-12-30T15:00:00.000Z"
+writes.0.payload.p_unset = []
+writes.0.payload.p_heartbeat_at = "2026-12-30T15:00:00.000Z"
+writes.0.filters.id = "fixture-agent"
+writes.1.table = "render_queue"
+writes.1.action = "delete"
+writes.1.payload = undefined
+writes.1.filters = {}
+writes.2.table = "agent_requests"
+writes.2.action = "claim"
+writes.2.payload.p_agent_id = "fixture-agent"
+writes.2.payload.p_kinds.0 = "PDF_TEXT_SAMPLE"
+writes.2.payload.p_kinds.1 = "SNAPSHOT_VERSIONS"
+writes.2.payload.p_kinds.2 = "SNAPSHOT_RESTORE"
+writes.2.payload.p_kinds.3 = "DIR_BROWSE"
+writes.2.payload.p_kinds.4 = "PATH_TEST"
+writes.2.payload.p_kinds.5 = "SCAN"
+writes.2.payload.p_kinds.6 = "STYLE_GUIDE_CRAWL"
+writes.2.payload.p_kinds.7 = "COMPAT_AUDIT"
+writes.2.payload.p_kinds.8 = "COMPAT_AUDIT_PREVIEW"
+writes.2.payload.p_kinds.9 = "AI_SENTINEL_SCAN"
+writes.2.payload.p_kinds.10 = "BLANK_THUMB_CLEANUP"
+writes.2.payload.p_kinds.11 = "AGENT_UPDATE"
+writes.2.payload.p_only_if_named.0 = "PDF_TEXT_SAMPLE"
+writes.2.filters = {}
+record.trigger_update = false
+record.force_restart = false
+record.force_apply_update = false
+record.force_stop_jobs = false
+record.update_requested_by = "admin"
+record.update_requested_at = "pending"
+record.last_error = null
+record.last_error_at = null
+record.counter_history.0.ts = "2026-12-30T15:00:00.000Z""
+`;
+
+exports[`heartbeat reply is unchanged: bridge > no healthy Windows agent 1`] = `
+"response.config.windows_render_policy = (gone)
+response.config.windows_healthy = false
+response.commands.trigger_pdf_backfill = true
+writes.2.payload.p_only_if_named.0 = (gone)
+response.config.windows_render_policy.require_windows_healthy = true
+writes.2.payload.p_only_if_named = []"
+`;
+
+exports[`heartbeat reply is unchanged: bridge > nothing configured 1`] = `
+"response.config.do_spaces.key = ""
+response.config.do_spaces.secret = ""
+response.config.do_spaces.bucket = "popdam"
+response.config.do_spaces.region = "nyc3"
+response.config.do_spaces.endpoint = "https://nyc3.digitaloceanspaces.com"
+response.config.do_spaces.public_base_url = "https://popdam.nyc3.digitaloceanspaces.com"
+response.config.scanning.container_mount_root = ""
+response.config.scanning.nas_host_path = ""
+response.config.scanning.roots.0 = (gone)
+response.config.scanning.roots.1 = (gone)
+response.config.scanning.batch_size = 100
+response.config.scanning.ingestion_rules.0.kind = (gone)
+response.config.scanning.ingestion_rules.0.value = (gone)
+response.config.scanning.adaptive_polling.idle_seconds = 30
+response.config.resource_guard.cpu_percentage_limit = 50
+response.config.resource_guard.concurrency = 2
+response.config.auto_scan.enabled = false
+response.config.auto_scan.interval_hours = 6
+response.config.nas_file_activity.url = (gone)
+response.config.windows_healthy = false
+response.config.style_guide_scanning.roots.0 = (gone)
+response.config.helper_root_mappings.0.root_id = (gone)
+response.config.helper_root_mappings.0.display_name = (gone)
+response.config.helper_root_mappings.0.server_path = (gone)
+response.config.helper_root_mappings.1.root_id = (gone)
+response.config.helper_root_mappings.1.display_name = (gone)
+response.config.helper_root_mappings.1.server_path = (gone)
+response.config.scanning.roots = []
+response.config.scanning.ingestion_rules = []
+response.config.nas_file_activity = null
+response.config.style_guide_scanning.roots = []
+response.config.helper_root_mappings = []"
+`;
+
+exports[`heartbeat reply is unchanged: bridge > request AGENT_UPDATE apply 1`] = `"response.commands.apply_update = true"`;
+
+exports[`heartbeat reply is unchanged: bridge > request AGENT_UPDATE check 1`] = `"response.commands.check_update = true"`;
+
+exports[`heartbeat reply is unchanged: bridge > request AI_SENTINEL_SCAN 1`] = `
+"response.commands.trigger_ai_sentinel_scan = true
+response.commands.ai_sentinel_scan_assets.0 = "b""
+`;
+
+exports[`heartbeat reply is unchanged: bridge > request BLANK_THUMB_CLEANUP 1`] = `
+"response.commands.trigger_blank_thumb_cleanup = true
+response.commands.blank_thumb_cleanup_assets.0 = "b""
+`;
+
+exports[`heartbeat reply is unchanged: bridge > request COMPAT_AUDIT 1`] = `"response.commands.audit_compat_thumbnails = true"`;
+
+exports[`heartbeat reply is unchanged: bridge > request COMPAT_AUDIT_PREVIEW 1`] = `"response.commands.audit_compat_preview = true"`;
+
+exports[`heartbeat reply is unchanged: bridge > request DIR_BROWSE 1`] = `
+"response.commands.browse_dir = (gone)
+response.commands.browse_dir.request_id = "request-0"
+response.commands.browse_dir.path = "/mnt/a""
+`;
+
+exports[`heartbeat reply is unchanged: bridge > request PATH_TEST 1`] = `
+"response.commands.test_paths = (gone)
+response.commands.test_paths.request_id = "request-0"
+response.commands.test_paths.container_mount_root = "/mnt"
+response.commands.test_paths.scan_roots.0 = "/mnt/a"
+response.commands.test_paths.scan_roots.1 = "/mnt/b/""
+`;
+
+exports[`heartbeat reply is unchanged: bridge > request PDF_TEXT_SAMPLE 1`] = `
+"response.commands.trigger_pdf_text_sample = true
+response.commands.pdf_text_sample_assets.0 = "fixture""
+`;
+
+exports[`heartbeat reply is unchanged: bridge > request SCAN 1`] = `
+"response.commands.force_scan = true
+response.commands.scan_session_id = "request-0""
+`;
+
+exports[`heartbeat reply is unchanged: bridge > request SNAPSHOT_RESTORE 1`] = `
+"response.commands.snapshot_restore = (gone)
+response.commands.snapshot_restore.request_id = "request-0"
+response.commands.snapshot_restore.snapshot = "s"
+response.commands.snapshot_restore.source_path = "p"
+response.commands.snapshot_restore.destination_dir = "d""
+`;
+
+exports[`heartbeat reply is unchanged: bridge > request SNAPSHOT_VERSIONS 1`] = `
+"response.commands.snapshot_versions = (gone)
+response.commands.snapshot_versions.request_id = "request-0"
+response.commands.snapshot_versions.candidates.0 = "c""
+`;
+
+exports[`heartbeat reply is unchanged: bridge > request STYLE_GUIDE_CRAWL 1`] = `"response.commands.trigger_style_guide_crawl = true"`;
+
+exports[`heartbeat reply is unchanged: bridge > the bridge must draw 1`] = `
+"response.config.windows_render_policy = (gone)
+writes.2.payload.p_only_if_named.0 = (gone)
+response.config.windows_render_policy.mode = "fallback_only"
+writes.2.payload.p_only_if_named = []"
+`;
+
+exports[`heartbeat reply is unchanged: bridge > the nightly crawl waits 1`] = `
+"writes.2.table = (gone)
+writes.2.action = (gone)
+writes.2.payload.p_agent_id = (gone)
+writes.2.payload.p_kinds.0 = (gone)
+writes.2.payload.p_kinds.1 = (gone)
+writes.2.payload.p_kinds.2 = (gone)
+writes.2.payload.p_kinds.3 = (gone)
+writes.2.payload.p_kinds.4 = (gone)
+writes.2.payload.p_kinds.5 = (gone)
+writes.2.payload.p_kinds.6 = (gone)
+writes.2.payload.p_kinds.7 = (gone)
+writes.2.payload.p_kinds.8 = (gone)
+writes.2.payload.p_kinds.9 = (gone)
+writes.2.payload.p_kinds.10 = (gone)
+writes.2.payload.p_kinds.11 = (gone)
+writes.2.payload.p_only_if_named.0 = (gone)
+writes.2.filters = (gone)"
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > PDF backfill runs 1`] = `"response.commands.trigger_pdf_backfill = true"`;
+
+exports[`heartbeat reply is unchanged: windows-render > PDF re-read runs 1`] = `"response.commands.trigger_pdf_backfill = true"`;
+
+exports[`heartbeat reply is unchanged: windows-render > PopSG PDF text runs 1`] = `"response.commands.trigger_popsg_pdf_backfill = true"`;
+
+exports[`heartbeat reply is unchanged: windows-render > a finished PDF backfill is due 1`] = `
+"response.commands.trigger_pdf_backfill = true
+writes.2.table = "admin_config"
+writes.2.action = "update"
+writes.2.payload.p_agent_id = (gone)
+writes.2.payload.p_kinds.0 = (gone)
+writes.2.payload.p_kinds.1 = (gone)
+writes.2.payload.p_kinds.2 = (gone)
+writes.2.payload.p_kinds.3 = (gone)
+writes.2.payload.p_kinds.4 = (gone)
+writes.2.payload.p_kinds.5 = (gone)
+writes.2.payload.p_kinds.6 = (gone)
+writes.2.payload.p_kinds.7 = (gone)
+writes.2.payload.p_kinds.8 = (gone)
+writes.2.payload.p_kinds.9 = (gone)
+writes.2.payload.p_kinds.10 = (gone)
+writes.2.payload.p_kinds.11 = (gone)
+writes.2.payload.p_only_if_named = (gone)
+writes.2.filters = (gone)
+writes.2.payload.value.status = "running"
+writes.2.payload.value.started_at = "2026-12-30T15:00:00.000Z"
+writes.2.payload.value.completed_at = null
+writes.2.payload.value.total = 4
+writes.2.payload.value.processed = 0
+writes.2.payload.value.remaining = 4
+writes.2.payload.value.last_batch_at = null
+writes.2.payload.value.claimed_by_agent_id = null
+writes.2.payload.value.claimed_by_agent_name = null
+writes.2.payload.value.stats = {}
+writes.2.payload.value.files_used_added = 0
+writes.2.payload.value.auto_started = true
+writes.2.payload.updated_at = "2026-12-30T15:00:00.000Z"
+writes.2.filters.key = "PDF_BACKFILL"
+writes.2.filters.value->>status = "completed"
+writes.2.filters.value->>completed_at = "2026-12-30T13:30:00.000Z"
+writes.3.table = "agent_requests"
+writes.3.action = "claim"
+writes.3.payload.p_agent_id = "fixture-agent"
+writes.3.payload.p_kinds.0 = "PDF_TEXT_SAMPLE"
+writes.3.payload.p_kinds.1 = "SNAPSHOT_VERSIONS"
+writes.3.payload.p_kinds.2 = "SNAPSHOT_RESTORE"
+writes.3.payload.p_kinds.3 = "DIR_BROWSE"
+writes.3.payload.p_kinds.4 = "PATH_TEST"
+writes.3.payload.p_kinds.5 = "SCAN"
+writes.3.payload.p_kinds.6 = "STYLE_GUIDE_CRAWL"
+writes.3.payload.p_kinds.7 = "COMPAT_AUDIT"
+writes.3.payload.p_kinds.8 = "COMPAT_AUDIT_PREVIEW"
+writes.3.payload.p_kinds.9 = "AI_SENTINEL_SCAN"
+writes.3.payload.p_kinds.10 = "BLANK_THUMB_CLEANUP"
+writes.3.payload.p_kinds.11 = "AGENT_UPDATE"
+writes.3.payload.p_only_if_named = []
+writes.3.filters = {}"
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > a finished PopSG run is due 1`] = `
+"response.commands.trigger_popsg_pdf_backfill = true
+writes.2.table = "admin_config"
+writes.2.action = "update"
+writes.2.payload.p_agent_id = (gone)
+writes.2.payload.p_kinds.0 = (gone)
+writes.2.payload.p_kinds.1 = (gone)
+writes.2.payload.p_kinds.2 = (gone)
+writes.2.payload.p_kinds.3 = (gone)
+writes.2.payload.p_kinds.4 = (gone)
+writes.2.payload.p_kinds.5 = (gone)
+writes.2.payload.p_kinds.6 = (gone)
+writes.2.payload.p_kinds.7 = (gone)
+writes.2.payload.p_kinds.8 = (gone)
+writes.2.payload.p_kinds.9 = (gone)
+writes.2.payload.p_kinds.10 = (gone)
+writes.2.payload.p_kinds.11 = (gone)
+writes.2.payload.p_only_if_named = (gone)
+writes.2.filters = (gone)
+writes.2.payload.value.status = "running"
+writes.2.payload.value.started_at = "2026-12-30T15:00:00.000Z"
+writes.2.payload.value.completed_at = null
+writes.2.payload.value.processed = 0
+writes.2.payload.value.refused = 0
+writes.2.payload.value.auto_started = true
+writes.2.payload.updated_at = "2026-12-30T15:00:00.000Z"
+writes.2.filters.key = "POPSG_PDF_BACKFILL"
+writes.2.filters.value->>status = "completed"
+writes.3.table = "agent_requests"
+writes.3.action = "claim"
+writes.3.payload.p_agent_id = "fixture-agent"
+writes.3.payload.p_kinds.0 = "PDF_TEXT_SAMPLE"
+writes.3.payload.p_kinds.1 = "SNAPSHOT_VERSIONS"
+writes.3.payload.p_kinds.2 = "SNAPSHOT_RESTORE"
+writes.3.payload.p_kinds.3 = "DIR_BROWSE"
+writes.3.payload.p_kinds.4 = "PATH_TEST"
+writes.3.payload.p_kinds.5 = "SCAN"
+writes.3.payload.p_kinds.6 = "STYLE_GUIDE_CRAWL"
+writes.3.payload.p_kinds.7 = "COMPAT_AUDIT"
+writes.3.payload.p_kinds.8 = "COMPAT_AUDIT_PREVIEW"
+writes.3.payload.p_kinds.9 = "AI_SENTINEL_SCAN"
+writes.3.payload.p_kinds.10 = "BLANK_THUMB_CLEANUP"
+writes.3.payload.p_kinds.11 = "AGENT_UPDATE"
+writes.3.payload.p_only_if_named = []
+writes.3.filters = {}"
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > a full report 1`] = `
+"response.config.ai.ai_task_models.pdf_extraction_fallback = "z-ai/b"
+response.config.ai.model_pool = (gone)
+response.config.ai.model_pool_refusals = (gone)
+writes.0.payload.p_set.last_error = "fixture error"
+writes.0.payload.p_set.last_error_at = "2026-12-30T15:00:00.000Z"
+record.last_error = "fixture error"
+record.last_error_at = "2026-12-30T15:00:00.000Z"
+response.config.ai.ai_task_models.pdf_extraction = "meta-direct/a"
+response.config.ai.ai_task_models.vision_tagging = "vendor/c"
+response.config.ai.ai_task_models.vision_tagging_fallback = ""
+response.config.ai.ai_task_models.vision_tagging_provider = "pin"
+response.config.ai.model_pool.openrouter.0 = "z-ai/b"
+response.config.ai.model_pool.openrouter.1 = "vendor/c"
+response.config.ai.model_pool_refusals.0 = "Model \\"meta-direct/a\\" is not in the Model Pool (meta-direct). Tick it in Settings → AI Settings → Step 1 · Model Pool before it can run."
+response.config.ai.model_pool_refusals.1 = "Model \\"vendor/d\\" is not in the Model Pool (openrouter). Tick it in Settings → AI Settings → Step 1 · Model Pool before it can run."
+writes.0.payload.p_set.last_counters.files = 2
+writes.0.payload.p_set.counter_history.0.files = 2
+writes.0.payload.p_set.version_info.image_tag = null
+writes.0.payload.p_set.version_info.version = "1.0.0"
+writes.0.payload.p_set.version_info.build_sha = null
+writes.0.payload.p_set.version_info.update_available = null
+writes.0.payload.p_set.version_info.latest_version = null
+writes.0.payload.p_set.version_info.last_update_check = null
+writes.0.payload.p_set.version_info.updating = false
+writes.0.payload.p_set.version_info.update_error = null
+writes.0.payload.p_set.version_info.runtime_id = "r"
+writes.0.payload.p_set.version_info.node_version = null
+writes.0.payload.p_set.version_info.installer_needed = null
+writes.0.payload.p_set.version_info.last_reported_at = "2026-12-30T15:00:00.000Z"
+writes.0.payload.p_set.version_info.deployed_at = "2026-12-30T15:00:00.000Z"
+writes.0.payload.p_set.health.healthy = true
+writes.0.payload.p_set.health.nas_healthy = true
+writes.0.payload.p_set.health.last_preflight_error = null
+writes.0.payload.p_set.health.last_preflight_at = null
+writes.0.payload.p_set.diagnostics.root = "ok"
+writes.0.payload.p_set.diagnostics.last_reported_at = "2026-12-30T15:00:00.000Z"
+writes.0.payload.p_set.log_tail.0 = "a"
+writes.0.payload.p_set.log_tail.1 = "b"
+writes.0.payload.p_set.ocr_indra.state = "ready"
+record.last_counters.files = 2
+record.counter_history.0.files = 2
+record.version_info.image_tag = null
+record.version_info.version = "1.0.0"
+record.version_info.build_sha = null
+record.version_info.update_available = null
+record.version_info.latest_version = null
+record.version_info.last_update_check = null
+record.version_info.updating = false
+record.version_info.update_error = null
+record.version_info.runtime_id = "r"
+record.version_info.node_version = null
+record.version_info.installer_needed = null
+record.version_info.last_reported_at = "2026-12-30T15:00:00.000Z"
+record.version_info.deployed_at = "2026-12-30T15:00:00.000Z"
+record.health.healthy = true
+record.health.nas_healthy = true
+record.health.last_preflight_error = null
+record.health.last_preflight_at = null
+record.diagnostics.root = "ok"
+record.diagnostics.last_reported_at = "2026-12-30T15:00:00.000Z"
+record.log_tail.0 = "a"
+record.log_tail.1 = "b"
+record.ocr_indra.state = "ready""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > a scan that runs already 1`] = `
+"response.commands.force_scan = true
+response.commands.scan_session_id = "request-0""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > a stopped agent 1`] = `
+"response.commands.abort_scan = true
+writes.2.payload.p_kinds.5 = "STYLE_GUIDE_CRAWL"
+writes.2.payload.p_kinds.6 = "COMPAT_AUDIT"
+writes.2.payload.p_kinds.7 = "COMPAT_AUDIT_PREVIEW"
+writes.2.payload.p_kinds.8 = "AI_SENTINEL_SCAN"
+writes.2.payload.p_kinds.9 = "BLANK_THUMB_CLEANUP"
+writes.2.payload.p_kinds.10 = "AGENT_UPDATE"
+writes.2.payload.p_kinds.11 = (gone)
+record.scan_abort = true
+record.force_stop = true"
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > a used bootstrap token 1`] = `
+"writes.2.table = "admin_config"
+writes.2.action = "delete"
+writes.2.payload.p_agent_id = (gone)
+writes.2.payload.p_kinds.0 = (gone)
+writes.2.payload.p_kinds.1 = (gone)
+writes.2.payload.p_kinds.2 = (gone)
+writes.2.payload.p_kinds.3 = (gone)
+writes.2.payload.p_kinds.4 = (gone)
+writes.2.payload.p_kinds.5 = (gone)
+writes.2.payload.p_kinds.6 = (gone)
+writes.2.payload.p_kinds.7 = (gone)
+writes.2.payload.p_kinds.8 = (gone)
+writes.2.payload.p_kinds.9 = (gone)
+writes.2.payload.p_kinds.10 = (gone)
+writes.2.payload.p_kinds.11 = (gone)
+writes.2.payload.p_only_if_named = (gone)
+writes.2.filters = (gone)
+writes.2.payload = undefined
+writes.2.filters.key = "WINDOWS_BOOTSTRAP_TOKEN"
+writes.3.table = "agent_requests"
+writes.3.action = "claim"
+writes.3.payload.p_agent_id = "fixture-agent"
+writes.3.payload.p_kinds.0 = "PDF_TEXT_SAMPLE"
+writes.3.payload.p_kinds.1 = "SNAPSHOT_VERSIONS"
+writes.3.payload.p_kinds.2 = "SNAPSHOT_RESTORE"
+writes.3.payload.p_kinds.3 = "DIR_BROWSE"
+writes.3.payload.p_kinds.4 = "PATH_TEST"
+writes.3.payload.p_kinds.5 = "SCAN"
+writes.3.payload.p_kinds.6 = "STYLE_GUIDE_CRAWL"
+writes.3.payload.p_kinds.7 = "COMPAT_AUDIT"
+writes.3.payload.p_kinds.8 = "COMPAT_AUDIT_PREVIEW"
+writes.3.payload.p_kinds.9 = "AI_SENTINEL_SCAN"
+writes.3.payload.p_kinds.10 = "BLANK_THUMB_CLEANUP"
+writes.3.payload.p_kinds.11 = "AGENT_UPDATE"
+writes.3.payload.p_only_if_named = []
+writes.3.filters = {}"
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > an old Windows agent 1`] = `""`;
+
+exports[`heartbeat reply is unchanged: windows-render > commands put off 1`] = `
+"response.commands.force_scan = (gone)
+response.commands.scan_session_id = (gone)
+response.commands.abort_scan = (gone)
+response.commands.test_paths = (gone)
+response.commands.browse_dir = (gone)
+response.commands.check_update = (gone)
+response.commands.apply_update = (gone)
+response.commands.trigger_update = (gone)
+response.commands.force_restart = (gone)
+response.commands.force_apply_update = (gone)
+response.commands.force_stop_jobs = (gone)
+response.commands.repair_pairing_code = (gone)
+response.commands.trigger_style_guide_crawl = (gone)
+response.commands.trigger_pdf_backfill = (gone)
+response.commands.trigger_popsg_pdf_backfill = (gone)
+writes.2.table = (gone)
+writes.2.action = (gone)
+writes.2.payload.p_agent_id = (gone)
+writes.2.payload.p_kinds.0 = (gone)
+writes.2.payload.p_kinds.1 = (gone)
+writes.2.payload.p_kinds.2 = (gone)
+writes.2.payload.p_kinds.3 = (gone)
+writes.2.payload.p_kinds.4 = (gone)
+writes.2.payload.p_kinds.5 = (gone)
+writes.2.payload.p_kinds.6 = (gone)
+writes.2.payload.p_kinds.7 = (gone)
+writes.2.payload.p_kinds.8 = (gone)
+writes.2.payload.p_kinds.9 = (gone)
+writes.2.payload.p_kinds.10 = (gone)
+writes.2.payload.p_kinds.11 = (gone)
+writes.2.payload.p_only_if_named = (gone)
+writes.2.filters = (gone)
+record.trigger_update = true
+record.force_restart = true
+record.force_apply_update = true
+record.force_stop_jobs = true
+response.command_deferral.nonce = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+response.command_deferral.expires_at = 1798642860000
+response.commands = {}"
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > every one-shot command 1`] = `
+"response.commands.trigger_update = true
+response.commands.force_restart = true
+response.commands.force_apply_update = true
+response.commands.force_stop_jobs = true
+response.commands.repair_pairing_code = "fixture-code"
+writes.2.table = "agent_registrations"
+writes.2.action = "apply"
+writes.2.payload.p_kinds.0 = (gone)
+writes.2.payload.p_kinds.1 = (gone)
+writes.2.payload.p_kinds.2 = (gone)
+writes.2.payload.p_kinds.3 = (gone)
+writes.2.payload.p_kinds.4 = (gone)
+writes.2.payload.p_kinds.5 = (gone)
+writes.2.payload.p_kinds.6 = (gone)
+writes.2.payload.p_kinds.7 = (gone)
+writes.2.payload.p_kinds.8 = (gone)
+writes.2.payload.p_kinds.9 = (gone)
+writes.2.payload.p_kinds.10 = (gone)
+writes.2.payload.p_kinds.11 = (gone)
+writes.2.payload.p_only_if_named = (gone)
+writes.2.filters = (gone)
+record.update_requested_by = (gone)
+record.update_requested_at = (gone)
+writes.2.payload.p_set.trigger_update = false
+writes.2.payload.p_set.force_restart = false
+writes.2.payload.p_set.force_apply_update = false
+writes.2.payload.p_set.force_stop_jobs = false
+writes.2.payload.p_unset.0 = "update_requested_by"
+writes.2.payload.p_unset.1 = "update_requested_at"
+writes.2.payload.p_heartbeat_at = null
+writes.2.filters.id = "fixture-agent"
+writes.3.table = "agent_requests"
+writes.3.action = "claim"
+writes.3.payload.p_agent_id = "fixture-agent"
+writes.3.payload.p_kinds.0 = "PDF_TEXT_SAMPLE"
+writes.3.payload.p_kinds.1 = "SNAPSHOT_VERSIONS"
+writes.3.payload.p_kinds.2 = "SNAPSHOT_RESTORE"
+writes.3.payload.p_kinds.3 = "DIR_BROWSE"
+writes.3.payload.p_kinds.4 = "PATH_TEST"
+writes.3.payload.p_kinds.5 = "SCAN"
+writes.3.payload.p_kinds.6 = "STYLE_GUIDE_CRAWL"
+writes.3.payload.p_kinds.7 = "COMPAT_AUDIT"
+writes.3.payload.p_kinds.8 = "COMPAT_AUDIT_PREVIEW"
+writes.3.payload.p_kinds.9 = "AI_SENTINEL_SCAN"
+writes.3.payload.p_kinds.10 = "BLANK_THUMB_CLEANUP"
+writes.3.payload.p_kinds.11 = "AGENT_UPDATE"
+writes.3.payload.p_only_if_named = []
+writes.3.filters = {}
+writes.4.table = "admin_config"
+writes.4.action = "delete"
+writes.4.payload = undefined
+writes.4.filters.key = "WINDOWS_REPAIR_CODE""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > idle 1`] = `
+"response.ok = true
+response.config.do_spaces.key = "fixture-key"
+response.config.do_spaces.secret = "fixture-secret"
+response.config.do_spaces.bucket = "bucket"
+response.config.do_spaces.region = "region"
+response.config.do_spaces.endpoint = "https://spaces.invalid"
+response.config.do_spaces.public_base_url = "https://public.invalid"
+response.config.scanning.container_mount_root = ""
+response.config.scanning.nas_host_path = ""
+response.config.scanning.roots = []
+response.config.scanning.batch_size = 7
+response.config.scanning.scan_min_date = null
+response.config.scanning.allowed_subfolders = []
+response.config.scanning.ingestion_rules = []
+response.config.scanning.adaptive_polling.idle_seconds = 11
+response.config.scanning.adaptive_polling.active_seconds = 5
+response.config.resource_guard.cpu_percentage_limit = 90
+response.config.resource_guard.memory_limit_mb = 512
+response.config.resource_guard.concurrency = 5
+response.config.auto_scan.enabled = true
+response.config.auto_scan.interval_hours = 3
+response.config.windows_render_mode = "fallback_only"
+response.config.nas_file_activity = null
+response.config.windows_render_policy = null
+response.config.windows_healthy = true
+response.config.pending_render_jobs = 0
+response.config.windows_agent.nas_host = "fixture-nas"
+response.config.windows_agent.nas_share = ""
+response.config.windows_agent.nas_username = ""
+response.config.windows_agent.nas_password = "fixture-z"
+response.config.windows_agent.nas_mount_path = ""
+response.config.windows_agent.sg_nas_host = ""
+response.config.windows_agent.sg_nas_share = ""
+response.config.windows_agent.sg_nas_mount_path = ""
+response.config.windows_agent.sg_nas_username = ""
+response.config.windows_agent.sg_nas_password = "fixture-sg"
+response.config.windows_agent.render_concurrency = 3
+response.config.style_guide_scanning.roots = []
+response.config.helper_root_mappings = []
+response.config.ai.anthropic_api_key = ""
+response.config.ai.google_ai_api_key = ""
+response.config.ai.openai_api_key = ""
+response.config.ai.openrouter_api_key = ""
+response.config.ai.openai_route = "direct"
+response.config.ai.scaledown_api_key = ""
+response.config.ai.straitly_api_key = ""
+response.config.ai.key_status = {}
+response.config.ai.key_errors = {}
+response.config.ai.models = []
+response.config.ai.ai_task_models.pdf_extraction_fallback = ""
+response.config.ai.pdf_extraction = null
+response.config.ai.model_pool = null
+response.config.ai.model_pool_refusals = []
+response.commands.force_scan = false
+response.commands.scan_session_id = null
+response.commands.abort_scan = false
+response.commands.test_paths = null
+response.commands.browse_dir = null
+response.commands.check_update = false
+response.commands.apply_update = false
+response.commands.trigger_update = false
+response.commands.force_restart = false
+response.commands.force_apply_update = false
+response.commands.force_stop_jobs = false
+response.commands.repair_pairing_code = null
+response.commands.trigger_style_guide_crawl = false
+response.commands.trigger_pdf_backfill = false
+response.commands.trigger_popsg_pdf_backfill = false
+writes.0.table = "agent_registrations"
+writes.0.action = "apply"
+writes.0.payload.p_agent_id = "fixture-agent"
+writes.0.payload.p_set.last_error = null
+writes.0.payload.p_set.last_error_at = null
+writes.0.payload.p_set.counter_history.0.ts = "2026-12-30T15:00:00.000Z"
+writes.0.payload.p_unset = []
+writes.0.payload.p_heartbeat_at = "2026-12-30T15:00:00.000Z"
+writes.0.filters.id = "fixture-agent"
+writes.1.table = "render_queue"
+writes.1.action = "delete"
+writes.1.payload = undefined
+writes.1.filters = {}
+writes.2.table = "agent_requests"
+writes.2.action = "claim"
+writes.2.payload.p_agent_id = "fixture-agent"
+writes.2.payload.p_kinds.0 = "PDF_TEXT_SAMPLE"
+writes.2.payload.p_kinds.1 = "SNAPSHOT_VERSIONS"
+writes.2.payload.p_kinds.2 = "SNAPSHOT_RESTORE"
+writes.2.payload.p_kinds.3 = "DIR_BROWSE"
+writes.2.payload.p_kinds.4 = "PATH_TEST"
+writes.2.payload.p_kinds.5 = "SCAN"
+writes.2.payload.p_kinds.6 = "STYLE_GUIDE_CRAWL"
+writes.2.payload.p_kinds.7 = "COMPAT_AUDIT"
+writes.2.payload.p_kinds.8 = "COMPAT_AUDIT_PREVIEW"
+writes.2.payload.p_kinds.9 = "AI_SENTINEL_SCAN"
+writes.2.payload.p_kinds.10 = "BLANK_THUMB_CLEANUP"
+writes.2.payload.p_kinds.11 = "AGENT_UPDATE"
+writes.2.payload.p_only_if_named = []
+writes.2.filters = {}
+record.trigger_update = false
+record.force_restart = false
+record.force_apply_update = false
+record.force_stop_jobs = false
+record.update_requested_by = "admin"
+record.update_requested_at = "pending"
+record.last_error = null
+record.last_error_at = null
+record.counter_history.0.ts = "2026-12-30T15:00:00.000Z""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > no healthy Windows agent 1`] = `
+"response.config.windows_render_policy = (gone)
+response.config.windows_healthy = false
+writes.2.payload.p_only_if_named = (gone)
+response.config.windows_render_policy.require_windows_healthy = true
+writes.2.payload.p_only_if_named.0 = "PDF_TEXT_SAMPLE""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > nothing configured 1`] = `
+"response.config.do_spaces.key = ""
+response.config.do_spaces.secret = ""
+response.config.do_spaces.bucket = "popdam"
+response.config.do_spaces.region = "nyc3"
+response.config.do_spaces.endpoint = "https://nyc3.digitaloceanspaces.com"
+response.config.do_spaces.public_base_url = "https://popdam.nyc3.digitaloceanspaces.com"
+response.config.scanning.batch_size = 100
+response.config.scanning.adaptive_polling.idle_seconds = 30
+response.config.resource_guard.cpu_percentage_limit = 50
+response.config.resource_guard.concurrency = 2
+response.config.auto_scan.enabled = false
+response.config.auto_scan.interval_hours = 6
+response.config.windows_healthy = false
+response.config.windows_agent.nas_password = ""
+response.config.windows_agent.sg_nas_password = ""
+response.config.windows_agent.render_concurrency = 0
+response.commands.repair_pairing_code = "fixture-code"
+writes.3.table = "admin_config"
+writes.3.action = "delete"
+writes.3.payload = undefined
+writes.3.filters.key = "WINDOWS_REPAIR_CODE""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > request AGENT_UPDATE apply 1`] = `"response.commands.apply_update = true"`;
+
+exports[`heartbeat reply is unchanged: windows-render > request AGENT_UPDATE check 1`] = `"response.commands.check_update = true"`;
+
+exports[`heartbeat reply is unchanged: windows-render > request AI_SENTINEL_SCAN 1`] = `
+"response.commands.trigger_ai_sentinel_scan = true
+response.commands.ai_sentinel_scan_assets.0 = "b""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > request BLANK_THUMB_CLEANUP 1`] = `
+"response.commands.trigger_blank_thumb_cleanup = true
+response.commands.blank_thumb_cleanup_assets.0 = "b""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > request COMPAT_AUDIT 1`] = `"response.commands.audit_compat_thumbnails = true"`;
+
+exports[`heartbeat reply is unchanged: windows-render > request COMPAT_AUDIT_PREVIEW 1`] = `"response.commands.audit_compat_preview = true"`;
+
+exports[`heartbeat reply is unchanged: windows-render > request DIR_BROWSE 1`] = `
+"response.commands.browse_dir = (gone)
+response.commands.browse_dir.request_id = "request-0"
+response.commands.browse_dir.path = "/mnt/a""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > request PATH_TEST 1`] = `
+"response.commands.test_paths = (gone)
+response.commands.test_paths.request_id = "request-0"
+response.commands.test_paths.container_mount_root = ""
+response.commands.test_paths.scan_roots = []"
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > request PDF_TEXT_SAMPLE 1`] = `
+"response.commands.trigger_pdf_text_sample = true
+response.commands.pdf_text_sample_assets.0 = "fixture""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > request SCAN 1`] = `
+"response.commands.force_scan = true
+response.commands.scan_session_id = "request-0""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > request SNAPSHOT_RESTORE 1`] = `
+"response.commands.snapshot_restore.request_id = "request-0"
+response.commands.snapshot_restore.snapshot = "s"
+response.commands.snapshot_restore.source_path = "p"
+response.commands.snapshot_restore.destination_dir = "d""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > request SNAPSHOT_VERSIONS 1`] = `
+"response.commands.snapshot_versions.request_id = "request-0"
+response.commands.snapshot_versions.candidates.0 = "c""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > request STYLE_GUIDE_CRAWL 1`] = `"response.commands.trigger_style_guide_crawl = true"`;
+
+exports[`heartbeat reply is unchanged: windows-render > the bridge must draw 1`] = `
+"response.config.windows_render_policy = (gone)
+writes.2.payload.p_only_if_named = (gone)
+response.config.windows_render_policy.mode = "fallback_only"
+writes.2.payload.p_only_if_named.0 = "PDF_TEXT_SAMPLE""
+`;
+
+exports[`heartbeat reply is unchanged: windows-render > the nightly crawl waits 1`] = `""`;

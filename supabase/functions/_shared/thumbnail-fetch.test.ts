@@ -70,12 +70,12 @@ it("thumbnail fetch refuses a redirect", async () => {
 
 it("thumbnail fetch refuses svg", async () => {
   stubFetch(imageResponse("<svg></svg>", "image/svg+xml"));
-  await expectRefusal(fetchThumbnail("https://cdn.designflow.app/thumbnails/a.svg"), 400, /allowed image type/);
+  await expectRefusal(fetchThumbnail("https://popdam.nyc3.digitaloceanspaces.com/thumbnails/a.svg"), 400, /allowed image type/);
 });
 
 it("thumbnail fetch normalizes the content type", async () => {
   stubFetch(imageResponse(JPEG_BYTES, "IMAGE/JPEG; charset=binary"));
-  const result = await fetchThumbnail("https://cdn.designflow.app/thumbnails/a.jpg");
+  const result = await fetchThumbnail("https://popdam.nyc3.digitaloceanspaces.com/thumbnails/a.jpg");
   expect(result.contentType).toBe("image/jpeg");
 });
 
@@ -96,7 +96,7 @@ it("thumbnail fetch stops at the size limit", async () => {
   stubFetch(imageResponse(endless, "image/png"));
 
   await expectRefusal(
-    fetchThumbnail("https://cdn.designflow.app/thumbnails/huge.png"),
+    fetchThumbnail("https://popdam.nyc3.digitaloceanspaces.com/thumbnails/huge.png"),
     413,
     /larger than the 20 MB limit/,
   );
@@ -135,7 +135,7 @@ it("thumbnail fetch refuses a declared length over the limit without reading the
   }, { highWaterMark: 0 }); // no read-ahead, so a pull can only come from reading the body
   stubFetch(imageResponse(body, "image/jpeg", { headers: { "content-length": String(THUMBNAIL_MAX_BYTES + 1) } }));
 
-  await expectRefusal(fetchThumbnail("https://cdn.designflow.app/thumbnails/a.jpg"), 413, /larger than the 20 MB limit/);
+  await expectRefusal(fetchThumbnail("https://popdam.nyc3.digitaloceanspaces.com/thumbnails/a.jpg"), 413, /larger than the 20 MB limit/);
 
   expect(pulls).toBe(0);
   expect(cancelled).toBe(true);
@@ -143,17 +143,17 @@ it("thumbnail fetch refuses a declared length over the limit without reading the
 
 it("thumbnail fetch returns a normal jpeg byte for byte", async () => {
   stubFetch(imageResponse(JPEG_BYTES, "image/jpeg"));
-  const result = await fetchThumbnail("https://cdn.designflow.app/thumbnails/a.jpg");
+  const result = await fetchThumbnail("https://popdam.nyc3.digitaloceanspaces.com/thumbnails/a.jpg");
   expect(Array.from(result.bytes)).toEqual(Array.from(JPEG_BYTES));
   expect(result.contentType).toBe("image/jpeg");
 });
 
 it("thumbnail fetch maps an http 404 to 400 and a 503 to 502", async () => {
   stubFetch(new Response("missing", { status: 404 }));
-  await expectRefusal(fetchThumbnail("https://cdn.designflow.app/thumbnails/a.jpg"), 400, "Thumbnail fetch failed: HTTP 404");
+  await expectRefusal(fetchThumbnail("https://popdam.nyc3.digitaloceanspaces.com/thumbnails/a.jpg"), 400, "Thumbnail fetch failed: HTTP 404");
 
   stubFetch(new Response("down", { status: 503 }));
-  await expectRefusal(fetchThumbnail("https://cdn.designflow.app/thumbnails/a.jpg"), 502, "Thumbnail fetch failed: HTTP 503");
+  await expectRefusal(fetchThumbnail("https://popdam.nyc3.digitaloceanspaces.com/thumbnails/a.jpg"), 502, "Thumbnail fetch failed: HTTP 503");
 });
 
 it("thumbnail fetch maps a network failure to 502 and keeps the cause", async () => {
@@ -161,7 +161,7 @@ it("thumbnail fetch maps a network failure to 502 and keeps the cause", async ()
   stubFetch(original);
 
   const error = await expectRefusal(
-    fetchThumbnail("https://cdn.designflow.app/thumbnails/a.jpg"),
+    fetchThumbnail("https://popdam.nyc3.digitaloceanspaces.com/thumbnails/a.jpg"),
     502,
     "Thumbnail host could not be reached",
   );
@@ -170,5 +170,5 @@ it("thumbnail fetch maps a network failure to 502 and keeps the cause", async ()
 
 it("thumbnail fetch refuses a reply with no content type", async () => {
   stubFetch(new Response(JPEG_BYTES));
-  await expectRefusal(fetchThumbnail("https://cdn.designflow.app/thumbnails/a.jpg"), 400, /allowed image type/);
+  await expectRefusal(fetchThumbnail("https://popdam.nyc3.digitaloceanspaces.com/thumbnails/a.jpg"), 400, /allowed image type/);
 });

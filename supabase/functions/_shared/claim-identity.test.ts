@@ -1,10 +1,17 @@
-import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import * as requestError from "./request-error.ts";
-import * as requestContext from "./request-context.ts";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({ db: null as unknown, handler: null as unknown as (req: Request) => Promise<Response> }));
+vi.mock("./http-server.ts", () => ({ serve: (handler: (req: Request) => Promise<Response>) => (state.handler = handler) }));
+vi.mock("./service-client.ts", () => ({ serviceClient: () => state.db }));
+vi.mock("./supabase-js.ts", () => ({ createClient: () => state.db }));
+beforeAll(async () => {
+  vi.stubGlobal("Deno", { env: { get: () => undefined } });
+  await import("../agent-api/index.ts");
+}, 60_000);
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 // Execute the actual edge router, authentication and claim handler. Only module
 // boundaries are replaced: no network, server listener, or real job can exist.
@@ -14,8 +21,7 @@ function routerFixture() {
   const key = "synthetic-agent-key";
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
   const claims: Array<Record<string, unknown>> = [];
-  let handler: (request: Request) => Promise<Response>;
-  const client = {
+  state.db = {
     from(table: string) {
       if (table === "tiff_optimization_queue") {
         const empty = { select: () => empty, eq: () => empty, limit: () => empty, maybeSingle: async () => ({ data: null, error: null }) };
@@ -44,62 +50,13 @@ function routerFixture() {
       return { data: [], error: null };
     },
   };
-  const http = {
-    corsServe(callback: typeof handler) {
-      handler = callback;
-    },
-    json: (value: unknown) => Response.json(value),
-    err: (message: string, status = 400) => Response.json({ error: message }, { status }),
-  };
-  const source = readFileSync(new URL("../agent-api/index.ts", import.meta.url), "utf8");
-  const compile = (text: string) =>
-    ts.transpileModule(text, {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    }).outputText;
-  const validators = {};
-  runInNewContext(compile(readFileSync(new URL("./validators.ts", import.meta.url), "utf8")), {
-    exports: validators,
-    require: () => requestError,
-  });
-  const tiffExports = {};
-  runInNewContext(compile(readFileSync(new URL("./agent-handlers/tiff.ts", import.meta.url), "utf8")), {
-    exports: tiffExports,
-    require(name: string) {
-      if (name.endsWith("/http.ts")) return http;
-      if (name.endsWith("/service-client.ts")) return { serviceClient: () => client };
-      return {};
-    },
-  });
-  runInNewContext(compile(source), {
-    exports: {},
-    Request,
-    Response,
-    URL,
-    Date,
-    Deno: { env: { get: () => undefined } },
-    console: { warn() {}, error() {}, log() {} },
-    require(name: string) {
-      if (name.endsWith("/agent-handlers/tiff.ts")) return tiffExports;
-      if (name.endsWith("/http.ts")) return http;
-      if (name.endsWith("/service-client.ts")) return { serviceClient: () => client };
-      if (name.endsWith("/crypto.ts")) return { sha256Hex: async (value: string) => hash(value) };
-      if (name.endsWith("/validators.ts")) return validators;
-      if (name.endsWith("/request-error.ts")) return requestError;
-      if (name.endsWith("/request-context.ts")) return requestContext;
-      return new Proxy({}, {
-        get(_target, property) {
-          throw new Error(`Unexpected dependency ${name}:${String(property)}`);
-        },
-      });
-    },
-  });
   return {
     pairedId,
     claims,
     request: (body: Record<string, unknown>, agentKey: string | null = key) => {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (agentKey !== null) headers["x-agent-key"] = agentKey;
-      return handler(
+      return state.handler(
         new Request("http://localhost/functions/v1/agent-api", { method: "POST", headers, body: JSON.stringify({ action, ...body }) }),
       );
     },

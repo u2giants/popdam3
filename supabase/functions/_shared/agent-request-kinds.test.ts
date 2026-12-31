@@ -290,7 +290,7 @@ it("a sentinel scan goes through all files in batches, and a batch whose agent s
   for (let files = await batch(); files; files = await batch()) {
     seen.push(...files.map((file) => file.id));
     later(1);
-    await agent("agent-1", "complete-ai-sentinel-scan", { results: files.map((file) => ({ asset_id: file.id, is_sentinel: file.id === "ai-007" })) });
+    await agent("agent-1", "complete-ai-sentinel-scan", { results: files.map((file) => ({ ...file, asset_id: file.id, is_sentinel: file.id === "ai-007" })) });
   }
   expect(new Set(seen).size).toBe(count);
   expect(seen).toHaveLength(count);
@@ -374,7 +374,7 @@ it("a clean-up of blank pictures goes through all files in batches, and a batch 
   for (let files = await batch(); files; files = await batch()) {
     seen.push(...files.map((file) => file.id));
     later(1);
-    await agent("agent-1", "complete-blank-thumb-cleanup", { results: files.map((file) => ({ asset_id: file.id, is_blank: file.id === "ai-007" })) });
+    await agent("agent-1", "complete-blank-thumb-cleanup", { results: files.map((file) => ({ ...file, asset_id: file.id, is_blank: file.id === "ai-007" })) });
   }
   expect(seen).toHaveLength(count);
   expect(new Set(seen).size).toBe(count);

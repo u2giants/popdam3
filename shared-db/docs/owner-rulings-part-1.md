@@ -206,7 +206,8 @@ Three things this settles for good:
    >
    > - **New ColdLion landing tables (`coldlion.*`) and every loader:** filter `EP001` at the
    >   loader on every feed, master and history alike. Do not land it.
-   > - **Rows we already hold:** unchanged. This is still not licence to rewrite or delete
+   > - **Rows we already hold** (replaced 2026-11-24, 3:00 PM EST: "remove the old EP001 rows from our
+   >   system too"; DesignFlow's rows were removed that day, with a backup kept): unchanged. This is still not licence to rewrite or delete
    >   existing `EP001` data. It is a rule about what we bring IN.
    > - **The `public.erp_items_current.division_code` backfill (#1137):** an item ColdLion
    >   reports as `EP001` gets **`NULL`**, not `EP001` and not a substituted division.

@@ -314,7 +314,13 @@ export interface CheckChangedReply extends OkReply {
   /** Unchanged files that need a new picture. */
   needs_thumbnail: string[];
   existing_content_identities: Array<{ relative_path: string; filename: string; quick_hash: string }>;
-  existing_thumbnails: Array<{ relative_path: string; quick_hash: string; thumbnail_url: string }>;
+  existing_thumbnails: Array<{
+    relative_path: string;
+    quick_hash: string;
+    thumbnail_url: string;
+    /** The file is unchanged and its full hash is stored, so the bridge need not read it in full. */
+    has_content_hash?: true;
+  }>;
 }
 
 export interface IngestRequest {
@@ -421,8 +427,8 @@ export interface ScanProgressRequest {
   skipped_dirs?: string[];
 }
 export interface ScanProgressReply extends OkReply {
-  /** The scan had already ended, so a late "running" was dropped. */
-  skipped?: "terminal_status_already_set";
+  /** Not saved: the scan had already ended, or its last "running" was saved seconds ago. */
+  skipped?: "terminal_status_already_set" | "saved_recently";
 }
 
 export interface LoadAiIgnoreListReply extends OkReply {
@@ -430,7 +436,7 @@ export interface LoadAiIgnoreListReply extends OkReply {
 }
 export interface MarkAiIgnoredRequest {
   relative_path: string;
-  reason: "no_pdf_compat" | "pdf_sibling";
+  reason: "no_pdf_compat" | "pdf_sibling" | "blank_render";
 }
 
 /** Only the listed fields are stored; at least one is needed. */
@@ -457,7 +463,7 @@ export interface UpdateAssetRequest {
   design_ref?: unknown;
   design_style?: unknown;
   /** The only one an agent sends. */
-  pdf_page2_url?: unknown;
+  pdf_page2_url?: string | null;
 }
 export interface AssetIdReply extends OkReply {
   asset_id: string;
@@ -745,6 +751,7 @@ export interface StyleGuideFile {
 }
 export interface CompleteStyleGuideCrawlRequest {
   run_id: string;
+  /** At most 1000. One bad file refuses the message; nothing of it is saved. */
   files?: StyleGuideFile[];
   /** True on the last call, and on each repeat the server asks for. */
   done?: boolean;
@@ -857,6 +864,11 @@ export interface PdfBackfillProgressRequest {
 export interface CompletePdfTextSampleRequest {
   /** Missing or empty: nothing is done, so the request stays open. */
   results?: Array<PdfTextResult & { thumbnail_url?: string | null; /** Sent, not read. */ skip_reason?: string }>;
+}
+export interface CompletePdfTextSampleReply extends OkReply {
+  /** The results are not for the request this agent holds. Nothing of them is saved. */
+  ignored?: true;
+  reason?: "not_the_held_request";
 }
 export interface PdfTextSampleProgressRequest {
   processed?: number | null;
@@ -1041,7 +1053,7 @@ export interface AgentMessages {
   "transcribe-pdf-page": { request: TranscribePdfPageRequest; reply: TranscribeReply };
   "complete-pdf-backfill-batch": { request: CompletePdfBackfillBatchRequest; reply: CompletePdfBackfillBatchReply };
   "pdf-backfill-progress": { request: PdfBackfillProgressRequest; reply: OkReply };
-  "complete-pdf-text-sample": { request: CompletePdfTextSampleRequest; reply: OkReply };
+  "complete-pdf-text-sample": { request: CompletePdfTextSampleRequest; reply: CompletePdfTextSampleReply };
   "pdf-text-sample-progress": { request: PdfTextSampleProgressRequest; reply: PdfTextSampleProgressReply };
   "get-compat-audit-batch": { request: GetCompatAuditBatchRequest; reply: GetCompatAuditBatchReply };
   "clear-compat-thumbnails": { request: ClearCompatThumbnailsRequest; reply: ClearCompatThumbnailsReply };

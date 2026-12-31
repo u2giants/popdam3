@@ -77,3 +77,29 @@ describe("agent requireExactString", () => {
     expect(() => agent.requireExactString({ value: 7 }, "value")).toThrow(/^Missing required string field: value$/);
   });
 });
+
+describe("isAllowedThumbnailUrl", () => {
+  const HOST = "popdam.nyc3.digitaloceanspaces.com";
+
+  it.each([HOST, "popdam.nyc3.cdn.digitaloceanspaces.com"])("accepts item and scanned previews on %s", (host) => {
+    expect(agent.isAllowedThumbnailUrl(`https://${host}/thumbnails/a.jpg`)).toBe(true);
+    expect(agent.isAllowedThumbnailUrl(`https://${host}/siblings/0a1b2c3d4e5f6071.jpg`)).toBe(true);
+  });
+
+  it.each([
+    ...["hires", "styleguides", "sg-thumbnails", "siblings-old", "Siblings", "other/siblings"].map((folder) => `https://${HOST}/${folder}/a.jpg`),
+    `https://${HOST}/siblings`,
+    `https://${HOST}/a.jpg`,
+    `https://${HOST}/siblings/../hires/a.jpg`,
+    `https://${HOST}/siblings/%2e%2e/hires/a.jpg`,
+    `http://${HOST}/siblings/a.jpg`,
+    "https://evil.invalid/siblings/a.jpg",
+    `https://${HOST}.evil.invalid/siblings/a.jpg`,
+    `https://${HOST}@evil.invalid/siblings/a.jpg`,
+    "https://other.nyc3.digitaloceanspaces.com/siblings/a.jpg",
+    "https://cdn.designflow.app/thumbnails/a.jpg",
+    "not a url",
+  ])("refuses %s", (url) => {
+    expect(agent.isAllowedThumbnailUrl(url)).toBe(false);
+  });
+});

@@ -119,6 +119,22 @@ No refresh hard-deletes licensing Master Data.
 
 Not included: a Property that is already on, one whose licensor is not settled, and one the licensor lists as not allowed, unless the owner recorded an exception for that exact ID. This ruling is about Properties; who requests product codes is unchanged. Source: `popcre/designflow-backend` `docs/decisions/2026-12-24-request-mg-code-rules.md` (private).
 
+## On the licensor's site and in ColdLion means we have the rights
+
+**Status: Settled. Authority: Albert Hazan, 2026-08-18, 7:55 PM EDT.**
+
+> "if they're available on the licensor's website (via the scrape) and Coldlion, then we have the rights to them. use this same logic for all Property questions going forward"
+
+- A Property that is both in the captured data from its Licensor's own site and in ColdLion is one POP has the rights to. Do not ask Albert or look for paperwork.
+- He said it about Paramount and NBCUniversal questions and applied it to all Property questions.
+- **Being in only one of the two is not covered by this rule.** It is an open question, not proof that POP has no rights.
+
+**These more specific rulings go first:**
+
+- **Disney, Marvel, Lucasfilm / Star Wars:** being in the OPA submissions system is enough by itself. Whether a Property may be used for new work also depends on OPA listing it as compliant. See [OPA submissions presence is authority for entitlement](#opa-submissions-presence-is-authority-for-entitlement).
+- **Warner Bros.:** the signed contract schedule decides. See [Warner Bros. contract entitlement](#warner-bros-contract-entitlement).
+- **A Property the licensor lists as not allowed** is not requested, unless the owner recorded an exception for that exact ID. See [Requesting a Property that is off or missing](#requesting-a-property-that-is-off-or-missing).
+
 ## Warner Bros. contract entitlement
 
 **Status: Settled. Authority: Albert Hazan, 2026-08-23, based on the countersigned Warner Bros. agreement and Amendments 1-3.**
@@ -168,14 +184,16 @@ Not included: a Property that is already on, one whose licensor is not settled, 
 
 ### Which OPA submission form a product goes on
 
-**Settled for paperweights - Ilona (Licensing), 2026-12-29, 1:31 PM EST, in the shared Licensing group chat.** Verbatim: "The right template depends on two things 1) the licensing properties 2) the type of product. 3) is it print on demand submission?" Paperweights "are expected to be submitted under template Stationary Products should be North America > Stationary > Standard."
+**Settled for the products named here - Ilona (Licensing), in the shared Licensing group chat, 2026-12-29 and 2026-12-31.** On 2026-12-29, 1:31 PM EST, verbatim: "The right template depends on two things 1) the licensing properties 2) the type of product. 3) is it print on demand submission?" Paperweights "are expected to be submitted under template Stationary Products should be North America > Stationary > Standard."
 
 - **Paperweights:** Disney's "Stationery Standard (NA)" form, never Home. Ilona described them as "home office"; the current Disney contract lists paperweights in its Stationery product category, which agrees with the form.
+- **Desktop organizer with a phone holder: Stationery. Recipe box: Home. Memo holder: Stationery.** Asked which template Licensing uses for each, Ilona answered on 2026-12-31, 9:46 AM EST: "a. Stationery b. Home c. Stationery". A desk organizer set that includes a phone stand counts as the first. A phone stand sold on its own does not: it stays on Toys.
+- **Recipe boxes and memo holders share one code pair** (Stationery org > Single item Holder) with magazine holders and other desktop organizers. The code alone never picks the form there; read the description. The products Ilona did not name stay with the Licensing employee.
 - **Other products (Historical, read from 172 past submissions, December 2026):** desk mats, sticky note holders, pencil cups, headphone stands and canvas paint kits went on Stationery; phone stands on Toys; perpetual calendars, hanging organizers and everything outside the MG01 types T and S on Home.
 - **Property:** it chose only the brand version of the form. Every Star Wars submission used the "(Lucas)" version, and every Disney and Marvel one the plain version. No other effect of the property was found.
 - **Print on demand (Historical):** six desk mat submissions were marked print on demand. All six used the ordinary Stationery form, with print on demand written in the text. Whether it changes the form for any other product is **Unknown**.
-- **Desk organizer sets with pencil cups (Proposed):** Stationery, because the contract's Stationery category names desk organizers and pencil cups. No past submission shows it.
-- **Unknown:** desktop organizers with a phone holder, recipe boxes and memo holders, and any other T or S type with no past submission. The Licensing employee chooses. Do not guess from the product name.
+- **Desk organizer sets with pencil cups and no phone holder (Proposed):** Stationery, because the contract's Stationery category names desk organizers and pencil cups. No past submission shows it.
+- **Unknown:** any other T or S type with no past submission, including magazine holders and desk organizers with no phone holder. The Licensing employee chooses. Do not guess from the product name.
 
 DesignFlow applies this in `helpers/licensorSubmissionForm.js` of `designflow-item-master`.
 

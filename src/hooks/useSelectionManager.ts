@@ -45,10 +45,23 @@ export function useSelectionManager(items: Array<{ id: string }>) {
     [items],
   );
 
+  /**
+   * Select one item without a click, such as from a link. It becomes the start
+   * of the next Shift-click; when it is not in the list, there is no start.
+   */
+  const selectOnly = useCallback(
+    (id: string) => {
+      const index = items.findIndex((item) => item.id === id);
+      setSelectedIds(new Set([id]));
+      lastSelectedIndex.current = index >= 0 ? index : null;
+    },
+    [items],
+  );
+
   const clearSelection = useCallback(() => {
     setSelectedIds(new Set());
     lastSelectedIndex.current = null;
   }, []);
 
-  return { selectedIds, setSelectedIds, handleSelect, clearSelection };
+  return { selectedIds, setSelectedIds, handleSelect, selectOnly, clearSelection };
 }

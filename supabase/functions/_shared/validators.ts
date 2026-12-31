@@ -62,6 +62,58 @@ export function requireCount(obj: Record<string, unknown>, key: string): number 
   return v;
 }
 
+/** The same, or null when it is missing. */
+export function optionalCount(obj: Record<string, unknown>, key: string): number | null {
+  return obj[key] === undefined || obj[key] === null ? null : requireCount(obj, key);
+}
+
+export function requireBoolean(obj: Record<string, unknown>, key: string): boolean {
+  const v = obj[key];
+  if (typeof v !== "boolean") throw new RequestError(`Field ${key} must be true or false`);
+  return v;
+}
+
+/** Any text, kept exactly as sent. It may be empty. */
+export function requireText(obj: Record<string, unknown>, key: string): string {
+  const v = obj[key];
+  if (typeof v !== "string") throw new RequestError(`Field ${key} must be a string`);
+  return v;
+}
+
+/** Any text, kept exactly as sent, or null when it is missing or empty. */
+export function optionalText(obj: Record<string, unknown>, key: string): string | null {
+  return obj[key] === undefined || obj[key] === null ? null : requireText(obj, key) || null;
+}
+
+/** Far more than an agent sends in one message. */
+export const LIST_LIMIT = 1000;
+
+function checkedList(obj: Record<string, unknown>, key: string, of: string, limit: number, fits: (item: unknown) => boolean): unknown[] {
+  const v = obj[key] ?? [];
+  if (!Array.isArray(v) || !v.every(fits)) throw new RequestError(`Field ${key} must be a list of ${of}`);
+  if (v.length > limit) throw new RequestError(`Field ${key} must hold at most ${limit}`);
+  return v;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** An object, or undefined when it is missing. */
+export function optionalObject(obj: Record<string, unknown>, key: string): Record<string, unknown> | undefined {
+  const v = obj[key] ?? undefined;
+  if (v !== undefined && !isObject(v)) throw new RequestError(`Field ${key} must be an object`);
+  return v;
+}
+
+/** A list of objects. Missing counts as empty. */
+export function objectList(obj: Record<string, unknown>, key: string, limit = LIST_LIMIT): Record<string, unknown>[] {
+  return checkedList(obj, key, "objects", limit, isObject) as Record<string, unknown>[];
+}
+
+/** A list of texts. Missing counts as empty. */
+export function stringList(obj: Record<string, unknown>, key: string, limit = LIST_LIMIT): string[] {
+  return checkedList(obj, key, "texts", limit, (item) => typeof item === "string") as string[];
+}
+
 /** A date text the database can store. It is returned unchanged. */
 export function requireTimestamp(obj: Record<string, unknown>, key: string): string {
   const v = requireString(obj, key);
@@ -94,16 +146,18 @@ export function requireCanonicalRelativePath(
   return p;
 }
 
-/** Only thumbnails hosted on our own CDN/Spaces may be stored or fetched. */
+/**
+ * Only previews in our own Spaces bucket may be stored or fetched:
+ * `/thumbnails/` (items) and `/siblings/` (the Alternative Images scan).
+ */
 export function isAllowedThumbnailUrl(rawUrl: string): boolean {
   try {
     const url = new URL(rawUrl);
     if (url.protocol !== "https:") return false;
-    if (!url.pathname.startsWith("/thumbnails/")) return false;
+    if (!/^\/(?:thumbnails|siblings)\//.test(url.pathname)) return false;
     return [
       "popdam.nyc3.digitaloceanspaces.com",
       "popdam.nyc3.cdn.digitaloceanspaces.com",
-      "cdn.designflow.app",
     ].includes(url.hostname);
   } catch {
     return false;

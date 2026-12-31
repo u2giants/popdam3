@@ -20,7 +20,7 @@ import { assertProviderSubmissionLeaseBudget, providerBatchPageLimit } from "./b
 const originalFetch = globalThis.fetch;
 const model = "google-direct/gemini-3.8-flash:batch";
 
-function request(imageUrl = "https://cdn.designflow.app/art.jpg"): ChatCompletionRequest {
+function request(imageUrl = "https://popdam.nyc3.digitaloceanspaces.com/art.jpg"): ChatCompletionRequest {
   return {
     model,
     messages: [
@@ -107,7 +107,7 @@ test("fetches the bounded thumbnail set in parallel", async () => {
     await gate;
     return new Response(new Uint8Array([1]), { status: 200, headers: { "content-type": "image/jpeg" } });
   };
-  const pending = buildGeminiBatchPayload([1, 2, 3].map((id) => ({ customId: `asset-${id}`, request: request(`https://cdn.designflow.app/${id}.jpg`) })));
+  const pending = buildGeminiBatchPayload([1, 2, 3].map((id) => ({ customId: `asset-${id}`, request: request(`https://popdam.nyc3.digitaloceanspaces.com/${id}.jpg`) })));
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(started, 3);
   release();
@@ -117,7 +117,7 @@ test("fetches the bounded thumbnail set in parallel", async () => {
 test("rejects untrusted hosts and validates every redirect", async () => {
   let calls = 0;
   globalThis.fetch = async () => { calls++; return new Response(null, { status: 302, headers: { location: "http://127.0.0.1/private.jpg" } }); };
-  assert.deepEqual((await buildGeminiBatchPayload([{ customId: "asset-1", request: request("https://cdn.designflow.app/redirect.jpg") }])).excludedCustomIds, ["asset-1"]);
+  assert.deepEqual((await buildGeminiBatchPayload([{ customId: "asset-1", request: request("https://popdam.nyc3.digitaloceanspaces.com/redirect.jpg") }])).excludedCustomIds, ["asset-1"]);
   assert.equal(calls, 1);
   assert.deepEqual((await buildGeminiBatchPayload([{ customId: "asset-1", request: request("http://localhost/private.jpg") }])).excludedCustomIds, ["asset-1"]);
   assert.equal(calls, 1);
@@ -381,9 +381,9 @@ test("one unusable thumbnail drops only its item; the rest of the page is submit
     ? new Response("gone", { status: 404 })
     : new Response(new Uint8Array([1, 2]), { status: 200, headers: { "content-type": "image/jpeg" } });
   const payload = await buildGeminiBatchPayload([
-    { customId: "good-1", request: request("https://cdn.designflow.app/a.jpg") },
-    { customId: "bad", request: request("https://cdn.designflow.app/missing.jpg") },
-    { customId: "good-2", request: request("https://cdn.designflow.app/b.jpg") },
+    { customId: "good-1", request: request("https://popdam.nyc3.digitaloceanspaces.com/a.jpg") },
+    { customId: "bad", request: request("https://popdam.nyc3.digitaloceanspaces.com/missing.jpg") },
+    { customId: "good-2", request: request("https://popdam.nyc3.digitaloceanspaces.com/b.jpg") },
   ]);
   assert.deepEqual(payload.excludedCustomIds, ["bad"]);
   assert.deepEqual(payload.batch.inputConfig.requests.requests.map((entry) => entry.metadata.key), ["good-1", "good-2"]);

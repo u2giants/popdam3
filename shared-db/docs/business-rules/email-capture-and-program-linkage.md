@@ -106,6 +106,13 @@ He was asked whether every colleague's Fireflies meetings should go into the CRM
 - **Older meetings too.** Their meetings since April 2026 that never reached the CRM are brought in, not only new ones.
 - **Relevance comes on top of both.** Being one of the five people's meetings is not enough by itself. A meeting that would add nothing of value to the CRM stays out, whether it is new or old.
 
+**Settled (Albert Hazan, December 31, 2026, 12:13 PM EST, answer to question 247 on the private Questions page).** Asked whether meetings that are only about a Licensor, such as a contract renewal or a sales forecast, go into the CRM:
+
+> "A: No, only when a Customer, a Buyer or a Program is discussed too."
+
+- A meeting only about a Licensor stays out. A Licensor meeting in which a Customer, a Buyer or a Program is discussed too goes in.
+- Proposed (the AI's reading): when contract terms or a renewal are a main subject and a Customer is discussed too, a person decides, because staff who can open Meetings would see the terms.
+
 **Proposed (the AI's reading, not yet confirmed):** what "of value" means in practice. A meeting goes in when it is evidence about a Customer, a Buyer or a Program, including internal work on a Program. It stays out when it is an empty or accidental recording, a test, personal, or only about staff, hiring, office or computer matters, or a seller pitching to POP. A doubtful one waits for a person to decide and is never dropped silently.
 
 **Unknown:** what happens when one of these people changes role or a new one joins.
