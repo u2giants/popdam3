@@ -9,7 +9,6 @@ import {
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import type { Database } from "../_shared/typed-client.ts";
-import { claimScan } from "../_shared/agent-requests.ts";
 import { sha256Hex } from "../_shared/crypto.ts";
 import { handleRetireMissingAssets } from "../_shared/retire-missing-handler.ts";
 import { handleClaimFactoryApprovalForms, handleCompleteFactoryApprovalForm } from "./factory-approval.ts";
@@ -46,7 +45,12 @@ import { handleGetLatestBuild, handleReportUpdateStatus } from "../_shared/agent
 import { handleCheckChanged, handleListLiveAssetPaths, handleRetireStaleAsset, handleUpdateAsset } from "../_shared/agent-handlers/asset-changes.ts";
 import { handleClaimRender, handleCompleteRender, handleQueueRender } from "../_shared/agent-handlers/render-queue.ts";
 import { handleClearCheckpoint, handleReportDirBrowse, handleReportPathTest, handleScanProgress } from "../_shared/agent-handlers/scan-control.ts";
-import { handleClaimSiblingScan, handleCompleteSiblingScan, handleReportHygieneFindings } from "../_shared/agent-handlers/sibling-hygiene.ts";
+import {
+  handleClaimHygieneScan,
+  handleClaimSiblingScan,
+  handleCompleteSiblingScan,
+  handleReportHygieneFindings,
+} from "../_shared/agent-handlers/sibling-hygiene.ts";
 import { handleIngest } from "../_shared/agent-handlers/ingest.ts";
 import { handleHeartbeat } from "../_shared/agent-handlers/heartbeat.ts";
 
@@ -177,7 +181,7 @@ corsServe(async (req: Request) => {
       case "complete-sibling-scan":
         return await handleCompleteSiblingScan(body, agentId);
       case "claim-hygiene-scan":
-        return json({ ok: true, request: await claimScan(serviceClient(), agentId, "HYGIENE_SCAN") });
+        return await handleClaimHygieneScan(agentId);
       case "report-hygiene-findings":
         return await handleReportHygieneFindings(body, agentId);
       case "claim-style-guide-crawl":

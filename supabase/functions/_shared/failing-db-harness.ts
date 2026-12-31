@@ -72,7 +72,7 @@ export class FailingDb {
       return Promise.resolve({ data: structuredClone(this.rpcs[name]?.(args) ?? null), error: null });
     },
     from: (table: string) => this.query(table),
-    schema: () => ({ from: (table: string) => this.query(table) }),
+    schema: () => ({ from: (table: string) => this.query(table), rpc: (name: string, args?: Row) => this.client.rpc(name, args) }),
   };
 
   private query(table: string) {
@@ -145,6 +145,8 @@ export class FailingDb {
       gte: (column: string, value: number) => where((row) => Number(row[column]) >= value),
       lt: (column: string, value: string) => where((row) => String(row[column] ?? "~") < value),
       like: (column: string, pattern: string) => where((row) => String(row[column] ?? "").startsWith(pattern.replace(/%$/, ""))),
+      /** Not applied: give the test only rows that match. */
+      or: () => api,
       order: (column: string, options?: { ascending?: boolean }) => {
         const sign = options?.ascending === false ? -1 : 1;
         sorts.push((a, b) => a[column] === b[column] ? 0 : (a[column] as string) < (b[column] as string) ? -sign : sign);
