@@ -147,7 +147,7 @@ export default function LibraryPage() {
 
   // ── Selection ───────────────────────────────────────────────────
   const currentItems = isGroupsMode ? groups : assets;
-  const { selectedIds, setSelectedIds, handleSelect: rawHandleSelect, clearSelection } = useSelectionManager(currentItems);
+  const { selectedIds, setSelectedIds, handleSelect: rawHandleSelect, selectOnly, clearSelection } = useSelectionManager(currentItems);
 
   const handleSelect = useCallback((id: string, event: React.MouseEvent) => {
     rawHandleSelect(id, event, (clickedId) => {
@@ -429,7 +429,7 @@ export default function LibraryPage() {
               onOpenAsset={(assetId) => {
                 setLinkedAssetId(assetId);
                 setDetailAssetId(assetId);
-                setSelectedIds(new Set([assetId]));
+                selectOnly(assetId);
               }}
               onOpenGroup={(groupId) => {
                 handleLibraryModeChange("groups");
