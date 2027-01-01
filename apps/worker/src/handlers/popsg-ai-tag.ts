@@ -13,15 +13,19 @@ import { ColabVisionApiError } from "../colab-vision-api.js";
 import type { OutputAttempt } from "../structured-output.js";
 import type { BatchResult, OpState } from "../types.js";
 import { isValidAutoResumeCursor } from "../operation-retry.js";
-import { parallelModel, parallelTagRun, type ParallelTagRun } from "./ai-tag-parallel.js";
+import { parallelModel, type ParallelTagRun } from "./ai-tag-parallel.js";
 import { callAlongTaggingRoute, TaggingRefusedError, withMetaRefusalNoted, type VisionModels } from "../meta-refusal.js";
 import { assignedVisionModels, isProviderRulesUnavailable, settledPool, isRetryableStructuredOutputError } from "./ai-tagging.js";
 import {
-  buildImageTaggingMessages, buildImageTaggingPrompt, callTagAssetModel, fetchImageData,
+  buildImageTaggingMessages, callTagAssetModel, fetchImageData,
   getAiTaggingApiKey, isTagProviderContentFilterRefusal, TAG_LADDER_BUDGET_MS,
 } from "./ai-tagging-shared.js";
 import { normalizePopSGTag, type PopSGTagFacet } from "./popsg-tags.js";
-import { cachedLoader, loadPopSGCatalog, loadPopSGFileScrapeCharacters, resolvePopSGGuide, type PopSGGuide } from "./popsg-catalog-guide.js";
+import { cachedLoader, loadPopSGCatalog, loadPopSGFileScrapeCharacters, readAll, resolvePopSGGuide, type PopSGGuide } from "./popsg-catalog-guide.js";
+import {
+  buildPopSGTaggingSystemPrompt, isApprovedPopSGVisualCollisionTag, POPSG_TAG_SCHEMA_NAME,
+  popSGTagSchemaForCharacters, validatePopSGTagData,
+} from "./popsg-tag-contract.js";
 import { asJson } from "../db-values.js";
 
 export const POPSG_VISION_RULE_VERSION = "vision-v2";
@@ -39,31 +43,39 @@ export type PopSGTagOutcome = { outcome: "tagged" | "failed" | "unavailable" | "
 
 const FACETS: Record<string, PopSGTagFacet> = { file_type: "asset_type", color: "color", technique: "style", scene: "theme" };
 
-// Some catalog characters are named after a plain color. Such a name does not
-// block a color tag made only of color words, unless it is also a licensor or
-// property name (#1466).
-const COLOR_WORDS = new Set(["red", "orange", "yellow", "green", "blue", "purple", "pink", "brown", "black", "white", "gray", "grey",
-  "silver", "gold", "navy", "teal", "tan", "beige", "cream", "maroon", "turquoise"]);
-const SHADE_WORDS = new Set(["light", "dark", "bright", "pale"]);
-function isPlainColor(category: unknown, tag: string): boolean {
-  return category === "color" && tag.split(" ").every(w => COLOR_WORDS.has(w) || SHADE_WORDS.has(w));
+export interface LicensedNameCatalog {
+  licensors: ReadonlySet<string>;
+  properties: ReadonlySet<string>;
+  multiWordCharacters: ReadonlySet<string>;
+  singleWordCharacters: ReadonlySet<string>;
 }
+
+const emptyCatalog: LicensedNameCatalog = {
+  licensors: new Set(), properties: new Set(), multiWordCharacters: new Set(), singleWordCharacters: new Set(),
+};
 
 /** True when `tag` contains `name` as whole words. */
 function containsName(tag: string, name: string): boolean {
   return tag === name || ` ${tag} `.includes(` ${name} `);
 }
 
-/**
- * Map the shared tag_asset result onto PopSG tag rows (#1505). Names come only
- * from the catalog: the chosen candidate characters become `character` tags,
- * and any free-text tag holding a licensed name outside this file's candidate
- * names (whole or part, e.g. "<name> logo") is dropped. `brandNames` are the
- * licensor and property names, which a color tag may never hold.
- */
-export function popsgVisionTags(tagData: Record<string, unknown>, model: string, licensedNames: ReadonlySet<string> = new Set(),
-  guide: Pick<PopSGGuide, "characters" | "allowedNames"> = { characters: [], allowedNames: new Set() },
-  brandNames: ReadonlySet<string> = licensedNames) {
+/** Map catalog selections and filtered visual terms onto PopSG tag rows. */
+export function popsgVisionTags(tagData: Record<string, unknown>, model: string, licensedNames: LicensedNameCatalog | ReadonlySet<string> = emptyCatalog,
+  guide: Pick<PopSGGuide, "characters"> & Partial<Pick<PopSGGuide, "allowedNames">> = { characters: [] },
+  brandNames: ReadonlySet<string> = emptyCatalog.licensors) {
+  let blockedNames: string[];
+  let singleWordCharacters: string[];
+  if ("licensors" in licensedNames) {
+    blockedNames = [...licensedNames.licensors, ...licensedNames.properties, ...licensedNames.multiWordCharacters];
+    singleWordCharacters = [...licensedNames.singleWordCharacters];
+  } else {
+    blockedNames = [...brandNames];
+    singleWordCharacters = [];
+    for (const name of licensedNames) {
+      if (brandNames.has(name)) continue;
+      (name.includes(" ") ? blockedNames : singleWordCharacters).push(name);
+    }
+  }
   const seen = new Set<string>();
   const rows: Array<{ normalized: string; display_name: string; facet: PopSGTagFacet; confidence: number; evidence: Record<string, unknown> }> = [];
   const byId = new Map(guide.characters.map(c => [c.id.toLowerCase(), c]));
@@ -74,13 +86,13 @@ export function popsgVisionTags(tagData: Record<string, unknown>, model: string,
     seen.add(normalized);
     rows.push({ normalized, display_name: c.name.slice(0, 200), facet: "character", confidence: 0.9, evidence: { character_id: c.id, source: "catalog_candidate", model } });
   }
-  const offList = [...licensedNames].filter(n => !guide.allowedNames.has(n));
   for (const item of (Array.isArray(tagData.asset_tags) ? tagData.asset_tags : []) as Array<Record<string, unknown>>) {
     const display = typeof item?.tag === "string" ? item.tag.trim() : "";
     const normalized = normalizePopSGTag(display);
     if (!normalized || seen.has(normalized)) continue;
-    const plainColor = isPlainColor(item.category, normalized);
-    if (offList.some(n => containsName(normalized, n) && !(plainColor && COLOR_WORDS.has(n) && !brandNames.has(n)))) continue;
+    if (blockedNames.some(name => containsName(normalized, name))) continue;
+    if (!isApprovedPopSGVisualCollisionTag(item.category, normalized)
+      && singleWordCharacters.some(name => containsName(normalized, name))) continue;
     seen.add(normalized);
     const c = Number(item.confidence);
     rows.push({
@@ -92,30 +104,33 @@ export function popsgVisionTags(tagData: Record<string, unknown>, model: string,
   return rows;
 }
 
-/** Normalized licensor, property, character and character-alias names (3+ characters); `brands` holds the first two kinds. */
-export const loadLicensedNames = cachedLoader("licensed names", async (): Promise<{ names: Set<string>; brands: Set<string> }> => {
-  const names = new Set<string>(), brands = new Set<string>();
-  const sources = [["licensor", "name"], ["property", "name"], ["character", "name"], ["character_alias", "alias"]] as const;
-  for (const [table, column] of sources) {
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await db().schema("core").from(table).select(column).order(column).range(from, from + 999);
-      if (error) throw new Error(`name list ${table}: ${error.message}`);
-      for (const row of (data ?? []) as unknown as Array<Record<string, unknown>>) {
-        const n = typeof row[column] === "string" ? normalizePopSGTag(row[column] as string) : "";
-        if (n.length < 3) continue;
-        names.add(n);
-        if (table === "licensor" || table === "property") brands.add(n);
-      }
-      if ((data ?? []).length < 1000) break;
-    }
+export async function loadLicensedNamesFromClient(client: ReturnType<typeof db> = db()): Promise<LicensedNameCatalog> {
+  const core = client.schema("core");
+  const licensorRows = await readAll<{ name: string }>(
+    (from, to) => core.from("licensor").select("name").order("id").range(from, to), "licensor names");
+  const propertyRows = await readAll<{ name: string; short_name: string | null; nickname: string | null; submission_property_name: string | null }>(
+    (from, to) => core.from("property").select("name, short_name, nickname, submission_property_name").order("id").range(from, to), "property names");
+  const characterRows = await readAll<{ name: string }>(
+    (from, to) => core.from("character").select("name").order("id").range(from, to), "character names");
+  const aliasRows = await readAll<{ alias: string }>(
+    (from, to) => core.from("character_alias").select("alias").order("id").range(from, to), "character aliases");
+
+  const normalizeNames = (names: Array<string | null>) => names.map(name => normalizePopSGTag(name ?? "")).filter(name => name.length >= 3);
+  const licensors = new Set(normalizeNames(licensorRows.map(row => row.name)));
+  const properties = new Set(normalizeNames(propertyRows.flatMap(row => [row.name, row.short_name, row.nickname, row.submission_property_name])));
+  const multiWordCharacters = new Set<string>();
+  const singleWordCharacters = new Set<string>();
+  for (const name of normalizeNames([...characterRows.map(row => row.name), ...aliasRows.map(row => row.alias)])) {
+    (name.includes(" ") ? multiWordCharacters : singleWordCharacters).add(name);
   }
-  return { names, brands };
-});
+  return { licensors, properties, multiWordCharacters, singleWordCharacters };
+}
+
+export const loadLicensedNames = cachedLoader("licensed names", () => loadLicensedNamesFromClient());
 
 async function saveTags(file: PopSGVisionFile, tagData: Record<string, unknown>, model: string, attempts: number, guide: PopSGGuide) {
   const client = db();
-  const { names: licensed, brands } = await loadLicensedNames();
-  const rows = popsgVisionTags(tagData, model, licensed, guide, brands);
+  const rows = popsgVisionTags(tagData, model, await loadLicensedNames(), guide);
   if (!rows.length) throw new Error("No usable tags");
   const names = rows.map(r => r.normalized);
   const inserted = await client.from("style_guide_tags").upsert(
@@ -225,7 +240,7 @@ export interface PopSGTagFileDeps {
   fetchImageData?: typeof fetchImageData;
   loadScrapeCharacters?: typeof loadPopSGFileScrapeCharacters;
   loadCatalog?: typeof loadPopSGCatalog;
-  buildPrompt?: typeof buildImageTaggingPrompt;
+  buildPrompt?: (context: Parameters<typeof buildPopSGTaggingSystemPrompt>[0]) => string | Promise<string>;
   getApiKey?: typeof getAiTaggingApiKey;
   callModel?: typeof callTagAssetModel;
   saveTags?: typeof saveTags;
@@ -251,11 +266,11 @@ export async function tagPopSGFile(
     stage = "tag_setup";
     const extraCharIds = scrapeCharacterIds ?? (await (deps.loadScrapeCharacters ?? loadPopSGFileScrapeCharacters)([file.id])).get(file.id) ?? [];
     guide = resolvePopSGGuide(file, await (deps.loadCatalog ?? loadPopSGCatalog)(), extraCharIds);
-    const prompt = await (deps.buildPrompt ?? buildImageTaggingPrompt)({ id: file.id, filename: file.filename, relative_path: file.relative_path,
-      file_type: file.file_extension, tags: null, licensor_id: null, property_id: null, sku: null }, { characters: guide.characters });
-    const context = [file.licensor_name && `licensor folder "${file.licensor_name}"`, file.property_folder && `property folder "${file.property_folder}"`, file.style_guide_folder && `style guide "${file.style_guide_folder}"`].filter(Boolean).join(", ");
+    const prompt = await (deps.buildPrompt ?? buildPopSGTaggingSystemPrompt)({
+      filename: file.filename, fileExtension: file.file_extension, characters: guide.characters,
+    });
     messages = buildImageTaggingMessages(prompt, image,
-      `This is a page or art file from a licensor style guide${context ? ` (${context})` : ""}. Analyze the image and return structured tags matching the tag_asset schema. Name characters only by choosing ids from the supplied character list, and only when clearly visible; never put licensor, property or character names in asset_tags.`);
+      "Analyze this style-guide artwork image and return structured tags matching the popsg_tag_asset schema.");
     apiKey = await (deps.getApiKey ?? getAiTaggingApiKey)(model);
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -268,9 +283,18 @@ export async function tagPopSGFile(
   let contentFiltered = false;
   let tagResult: { tagData: Record<string, unknown> } | null = null;
   let usedModel = model;
+  const catalogIds = guide.characters.map(c => c.id.toLowerCase());
   const callModel = (key: string, m: string) => {
     usedModel = m;
-    return (deps.callModel ?? callTagAssetModel)(key, m, messages, AI_TIMEOUT_MS, 4000, undefined, guide.characters.map(c => c.id.toLowerCase()), isMetaDirectModel(m) ? key : undefined);
+    return (deps.callModel ?? callTagAssetModel)(key, m, messages, AI_TIMEOUT_MS, 4000, undefined, catalogIds, isMetaDirectModel(m) ? key : undefined, {
+      schemaName: POPSG_TAG_SCHEMA_NAME,
+      schema: popSGTagSchemaForCharacters(catalogIds),
+      validate(raw, droppedOut) {
+        const { value, dropped } = validatePopSGTagData(raw, catalogIds);
+        droppedOut.push(...dropped);
+        return value;
+      },
+    });
   };
   const callRouted = async (m: string) => {
     const key = await (deps.getApiKey ?? getAiTaggingApiKey)(m);
@@ -354,6 +378,38 @@ export async function loadPopSGVisionStates(ids: string[]) {
   if (error) throw new Error(`state fetch: ${error.message}`);
   return new Map((data ?? []).map(r => [r.style_guide_file_id as string, { status: r.status as string, attempt_count: Number(r.attempt_count) || 0, rule_version: (r.rule_version as string | null) ?? null, error_code: (r.error_code as string | null) ?? null }]));
 }
+
+export function popsgTagRun(value: unknown, runId: string | undefined, centralPrimary?: string): ParallelTagRun | null {
+  if (value == null) return null;
+  if (typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid PopSG tagging configuration");
+  const config = value as Record<string, unknown>;
+  if (config.enabled === false || config.run_id !== runId) return null;
+  if (config.discover !== true || typeof runId !== "string" || !runId) {
+    throw new Error("PopSG tagging requires discover:true and the operation's run_id");
+  }
+  if (config.max_cursor !== undefined) throw new Error("A whole-library run does not take a trial cursor");
+  if (typeof config.concurrency !== "number" || !Number.isInteger(config.concurrency) || config.concurrency < 2 || config.concurrency > 48) {
+    throw new Error("PopSG tagging concurrency must be between two and forty-eight");
+  }
+  if (config.force !== undefined && typeof config.force !== "boolean") throw new Error("Invalid PopSG tagging force flag");
+  if (config.untagged_only !== undefined && typeof config.untagged_only !== "boolean") throw new Error("Invalid PopSG tagging untagged_only flag");
+  if (config.force && config.untagged_only) throw new Error("PopSG tagging cannot combine force with untagged_only");
+
+  const models = centralPrimary === undefined ? config.models : [centralPrimary];
+  if (centralPrimary === undefined && (!Array.isArray(models) || models.length < 1 || models.length > 4
+    || new Set(models).size !== models.length || models.some(model => typeof model !== "string" || !(
+      /^colab-direct\/[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)?$/.test(model)
+      || (/^[a-z0-9.-]+\/[a-zA-Z0-9._-]+$/.test(model) && !/^(google-direct|scaledown)\//.test(model))
+    )))) {
+    throw new Error("PopSG tagging requires one to four distinct synchronous OpenRouter, meta-direct, or colab-direct models");
+  }
+  return {
+    run_id: runId, models: models as string[], concurrency: config.concurrency, discover: true,
+    ...(config.force === true ? { force: true } : {}),
+    ...(config.untagged_only === true ? { untagged_only: true } : {}),
+  };
+}
+
 export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = {}): Promise<BatchResult> {
   let setting = deps.config;
   if (setting === undefined) {
@@ -365,7 +421,7 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
   let assigned: VisionModels | undefined;
   try {
     if (opState.params?.automatic === true) assigned = await assignedVisionModels();
-    run = parallelTagRun(setting, opState.run_id, undefined, assigned?.primary);
+    run = popsgTagRun(setting, opState.run_id, assigned?.primary);
   }
   catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
   if (!run?.discover) return { ok: false, done: false, error: `PopSG tagging requires ${POPSG_AI_TAG_CONFIG_KEY} with discover:true and the operation's run_id` };

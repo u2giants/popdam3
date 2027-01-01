@@ -1,19 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handlePopSGAiTag, popsgVisionTags, recordPopSGHost, resetPopSGHostTallyForTests, tagPopSGFile, type PopSGAiTagDeps, type PopSGTagOutcome, type PopSGVisionFile } from "./popsg-ai-tag.js";
+import { handlePopSGAiTag, loadLicensedNamesFromClient, popsgVisionTags, recordPopSGHost, resetPopSGHostTallyForTests, tagPopSGFile, type LicensedNameCatalog, type PopSGAiTagDeps, type PopSGTagOutcome, type PopSGVisionFile } from "./popsg-ai-tag.js";
+import { CharacterReferenceValidationError, callTagAssetModel, validateTagAssetData } from "./ai-tagging-shared.js";
+import { POPSG_TAG_SCHEMA_NAME, popSGTagSchemaForCharacters, validatePopSGTagData } from "./popsg-tag-contract.js";
+import { BatchSchemaValidationError } from "../batch-result-repair.js";
 import { ColabVisionApiError, getColabVisionConfig, resetColabVisionConfigCacheForTests } from "../colab-vision-api.js";
 import { META_MUSE_CONTRIBUTOR_MODEL, MetaModelApiError } from "../meta-model-api.js";
 import { OpenRouterError } from "../openrouter.js";
-import { ZaiCodingError } from "../zai-coding.js";
+import { ZAI_CODING_URL, ZaiCodingError, resetZaiCodingForTests, setZaiCodingForTests, setZaiCodingOnlyForTests } from "../zai-coding.js";
 import { logger } from "../logger.js";
 import type { OpState } from "../types.js";
-import { setCentralModelsForTests } from "../shared-ai-config.js";
+import { setCentralModelsForTests, setSharedPopdamKeysForTests } from "../shared-ai-config.js";
+import { setModelPoolForTests } from "../model-pool.js";
+import { resetCapabilityCacheForTests } from "../model-capabilities.js";
+import { resetProviderRegistryForTests, setProviderRegistryForTests } from "../provider-registry.js";
+import { setModelRoutesForTests } from "../ai-endpoint-route.js";
+import { setStraitlyRoutingForTests } from "../provider-api-key.js";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "../database.types.js";
 
 import { buildResultMessage, mergeProgress } from "../operation-progress.js";
 
 const [a, b, c, d] = [1, 2, 3, 4].map(n => `00000000-0000-4000-8000-00000000000${n}`);
 const cfg = { models: ["z-ai/glm-5.3-flash"], run_id: "popsg-1", discover: true, untagged_only: true, concurrency: 4 };
-const file = (id: string): PopSGVisionFile => ({ id, filename: `${id}.ai`, relative_path: `x/${id}.ai`, file_extension: "ai", licensor_name: "WB", property_folder: null, style_guide_folder: null, thumbnail_url: "https://t/x.jpg" });
+const file = (id: string): PopSGVisionFile => ({ id, filename: `${id}.ai`, relative_path: `x/${id}.ai`, file_extension: "ai", licensor_name: "Synthetic Licensor", property_folder: null, style_guide_folder: null, thumbnail_url: "https://t/x.jpg" });
 const op = (cursor: unknown = null, run_id = "popsg-1") => ({ status: "running", run_id, cursor } as unknown as OpState);
 
 test("tags only files without a completed vision state and advances the cursor", async () => {
@@ -58,8 +68,117 @@ test("drops licensed names outside the file's candidates, whole or partial (#150
     character_ids: ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"],
     asset_tags: [{ tag: "Other Hero", category: "visible_content" }, { tag: "Other Hero Logo", category: "visible_content" },
       { tag: "Example Show logo", category: "visible_content" }, { tag: "Tree", category: "visible_content" }],
-  }, "m", new Set(["example hero", "example show", "other hero"]), guide);
-  assert.deepEqual(rows.map(r => [r.normalized, r.facet]), [["example hero", "character"], ["example show logo", "other"], ["tree", "other"]]);
+  }, "m", licensedNames({ properties: ["example show"], multiWordCharacters: ["example hero", "other hero"] }), guide);
+  assert.deepEqual(rows.map(r => [r.normalized, r.facet]), [["example hero", "character"], ["tree", "other"]]);
+});
+
+function licensedNames(names: Partial<Record<keyof LicensedNameCatalog, string[]>>): LicensedNameCatalog {
+  return {
+    licensors: new Set(names.licensors),
+    properties: new Set(names.properties),
+    multiWordCharacters: new Set(names.multiWordCharacters),
+    singleWordCharacters: new Set(names.singleWordCharacters),
+  };
+}
+
+const catalogRows: Record<string, Record<string, string>[]> = {
+  licensor: [{ name: "Synthetic Licensor" }],
+  property: [{ name: "Example Show", short_name: "Example Short", nickname: "Example Nickname", submission_property_name: "Example Submission" }],
+  character: [{ name: "Synthetic Hero" }],
+  character_alias: ["Twin Hero", "cat", "red", "ox", "ai"].map(alias => ({ alias })),
+};
+
+// Answer the real client's column selection so missing loader fields cannot pass.
+function catalogResponse(url: URL): Response {
+  const table = url.pathname.split("/").at(-1) ?? "";
+  assert.ok(catalogRows[table], `Unexpected catalog table: ${table}`);
+  const columns = (url.searchParams.get("select") ?? "").split(",");
+  return Response.json(catalogRows[table].map(row => Object.fromEntries(columns.map(column => [column, row[column]]))));
+}
+
+function loadSyntheticNames(): Promise<LicensedNameCatalog> {
+  const client = createClient<Database>("https://catalog.example.test", "test", {
+    auth: { persistSession: false },
+    global: { fetch: async input => catalogResponse(new URL(String(input))) },
+  });
+  return loadLicensedNamesFromClient(client);
+}
+
+test("drops licensor, property, and multiword character names across all categories (including compounds)", async () => {
+  const names = await loadSyntheticNames();
+  const blocked = ["Synthetic Licensor", "Synthetic Licensor badge", "Example Show", "Example Show logo",
+    "Synthetic Hero", "Synthetic Hero sketch", "Twin Hero", "Twin Hero pattern"];
+  const guide = {
+    characters: [{ id: a, name: "Synthetic Hero" }],
+    allowedNames: new Set(["synthetic licensor", "example show", "synthetic hero", "twin hero"]),
+  };
+  for (const category of ["color", "file_type", "technique", "visible_content", "other"]) {
+    const rows = popsgVisionTags({ asset_tags: [...blocked, "tree"].map(tag => ({ tag, category })) }, "m", names, guide);
+    assert.deepEqual(rows.map(row => row.normalized), ["tree"], category);
+  }
+});
+
+test("blocks single-word allowlisted term when it overlaps with a licensor or property name", () => {
+  const asset_tags = [{ tag: "red", category: "color" }, { tag: "art", category: "technique" }];
+  const singleWordCharacters = ["red", "art"];
+  assert.equal(popsgVisionTags({ asset_tags }, "m", licensedNames({ singleWordCharacters })).length, 2);
+  const names = licensedNames({ properties: ["red"], licensors: ["art"], singleWordCharacters });
+  assert.deepEqual(popsgVisionTags({ asset_tags }, "m", names), []);
+});
+
+test("allows single-word character collisions only for exact approved visual tags and rejects mislabeled characters", () => {
+  const names = licensedNames({ singleWordCharacters: ["hero", "dark", "navy", "red", "art", "vector"] });
+  const tags = (category: string, ...terms: string[]) => terms.map(tag => ({ tag, category }));
+  const asset_tags = [
+    ...tags("color", "Hero", "dark", "navy blue", "red", "red cape"),
+    ...tags("visible_content", "art"),
+    ...tags("technique", "line art", "vector", "vector badge"),
+    ...tags("file_type", "art"),
+  ];
+  assert.deepEqual(popsgVisionTags({ asset_tags }, "m", names).map(row => [row.normalized, row.facet]), [
+    ["navy blue", "color"], ["red", "color"], ["line art", "style"], ["vector", "style"], ["art", "asset_type"],
+  ]);
+});
+
+test("enforces word boundaries and 3-char alias threshold without dropping unrelated substrings", async () => {
+  const names = await loadSyntheticNames();
+  assert.deepEqual(names.singleWordCharacters, new Set(["cat", "red"]));
+  const asset_tags = ["cat", "cat badge", "red", "red cape", "ox", "ai", "category", "centered"]
+    .map(tag => ({ tag, category: "other" }));
+  assert.deepEqual(popsgVisionTags({ asset_tags }, "m", names).map(row => row.normalized), ["ox", "ai", "category", "centered"]);
+});
+
+test("filters compound tags using every property name field loaded from the catalog", async () => {
+  const names = await loadSyntheticNames();
+  assert.deepEqual(names.properties, new Set(["example show", "example short", "example nickname", "example submission"]));
+  const asset_tags = ["Example Show logo", "Example Short badge", "Example Nickname logo", "Example Submission sketch", "tree"]
+    .map(tag => ({ tag, category: "other" }));
+  assert.deepEqual(popsgVisionTags({ asset_tags }, "m", names).map(row => row.normalized), ["tree"]);
+});
+
+const visualPayload = {
+  asset_tags: [
+    { tag: "tree", category: "visible_content", confidence: 0.9, evidence: ["branch silhouette"] },
+    { tag: "navy blue", category: "color", confidence: 0.9, evidence: ["blue fill"] },
+    { tag: "line art", category: "technique", confidence: 0.9, evidence: ["thin outlines"] },
+    { tag: "source art", category: "file_type", confidence: 0.9, evidence: ["layered design"] },
+  ],
+  character_ids: [],
+};
+
+test("accepts slim PopSG payload and enforces empty catalog & foreign character UUID rejection across validation paths", () => {
+  const jsonObject: unknown = JSON.parse(JSON.stringify({ asset_tags: visualPayload.asset_tags }));
+  assert.ok(jsonObject && typeof jsonObject === "object");
+  const missingIds = { ...jsonObject };
+  assert.throws(() => validatePopSGTagData(missingIds, []), BatchSchemaValidationError);
+  assert.deepEqual(validatePopSGTagData({ ...missingIds, character_ids: [] }, []), { value: visualPayload, dropped: [] });
+  assert.throws(() => validateTagAssetData(visualPayload, "structured"), /ai_description.*scene_description.*content_type/);
+  const { properties } = popSGTagSchemaForCharacters([]);
+  assert.equal((properties as { character_ids: { maxItems: number } }).character_ids.maxItems, 0);
+  for (const binding of [[], [a]]) {
+    assert.throws(() => validatePopSGTagData({ ...visualPayload, character_ids: [b] }, binding), CharacterReferenceValidationError);
+  }
+  assert.deepEqual(validatePopSGTagData({ ...visualPayload, character_ids: [a] }, [a]).value.character_ids, [a]);
 });
 
 test("a color tag survives only a single-color character name (#1466)", () => {
@@ -139,6 +258,228 @@ const refusalDeps = {
   buildPrompt: async () => "system prompt",
   getApiKey: async () => "",
 };
+
+test("fails attempt cleanly when post-filter strips every usable tag", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    assert.equal(init?.method, "GET");
+    return catalogResponse(url);
+  });
+  const writeState = t.mock.fn(async (_id: string, _fields: Record<string, unknown>) => {});
+  const tagData = {
+    ...visualPayload,
+    asset_tags: ["Synthetic Licensor badge", "Example Show logo", "Synthetic Hero", "Twin Hero pattern"]
+      .map(tag => ({ ...visualPayload.asset_tags[0], tag })),
+  };
+  const result = await tagPopSGFile(file(a), cfg.models[0], 2, [], {
+    ...refusalDeps,
+    callModel: async () => ({ tagData, outputMode: "json_object", retryCount: 0, attempts: [] }),
+    writeState,
+  });
+  assert.deepEqual(result, { outcome: "failed", error: "AI call error: No usable tags" });
+  assert.deepEqual(writeState.mock.calls.map(call => call.arguments), [[a, {
+    status: "failed", attempt_count: 2, error_code: "ai_call", error_detail: "No usable tags",
+  }]]);
+  assert.deepEqual(fetch.mock.calls.map(call => new URL(String(call.arguments[0])).pathname.split("/").at(-1)),
+    Object.keys(catalogRows));
+});
+
+test("tagPopSGFile prompt excludes folder metadata and carries explicit no-copy-from-filename rule", async (t) => {
+  const hostileFile = {
+    ...file(a), relative_path: "LicensorA/PropertyB/StyleGuide/art_01.psd",
+    licensor_name: "LicensorA", property_folder: "PropertyB", style_guide_folder: "StyleGuide",
+    filename: "art_01.psd", file_extension: "psd",
+  };
+  const callModel = t.mock.fn<typeof callTagAssetModel>(async () => ({
+    tagData: visualPayload, outputMode: "json_object", retryCount: 0, attempts: [],
+  }));
+  const result = await tagPopSGFile(hostileFile, cfg.models[0], 1, [], {
+    fetchImageData: refusalDeps.fetchImageData, loadCatalog: refusalDeps.loadCatalog,
+    getApiKey: refusalDeps.getApiKey, callModel, saveTags: async () => {},
+  });
+  assert.equal(result.outcome, "tagged");
+  assert.equal(callModel.mock.callCount(), 1);
+  const [, , messages, , , , , , options] = callModel.mock.calls[0].arguments;
+  assert.deepEqual(messages.map(message => message.role), ["system", "user"]);
+  for (const forbidden of ["LicensorA", "PropertyB", "StyleGuide", "Path:", "ai_description", "scene_description", "content_type"]) {
+    assert.ok(!JSON.stringify(messages).includes(forbidden), forbidden);
+  }
+  assert.match(String(messages[0].content), /Use the filename and file extension only for format\/layout cues.*never copy licensor, property, studio, brand, or character names from the filename into asset_tags\./);
+  assert.match(String(messages[0].content), /art_01\.psd/);
+  assert.equal(options?.schemaName, "popsg_tag_asset");
+});
+
+const metaModel = "meta-direct/muse-ember-1.1";
+const metaEndpoint = "https://api.meta.ai/v1/responses";
+const metaResponse = (payload: unknown) => Response.json({
+  status: "completed",
+  output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(payload) }] }],
+});
+
+type ProviderRequestBody = {
+  tools?: Array<{ name: string; input_schema: unknown }>;
+  tool_choice?: unknown;
+  response_format?: { type: string; json_schema?: { name: string; schema: unknown } };
+  text?: { format: { name: string; schema: unknown } };
+};
+
+test("a pooled Meta Direct config reaches Meta with its configured key, while a bare model fails before discovery", async (t) => {
+  setModelPoolForTests({ "meta-direct": [metaModel] });
+  setSharedPopdamKeysForTests({ meta: "synthetic-meta-key" });
+  t.after(() => {
+    setModelPoolForTests(null);
+    setSharedPopdamKeysForTests(null);
+  });
+  const fetch = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, _init?: RequestInit) => {
+    assert.equal(String(input), metaEndpoint);
+    return metaResponse(visualPayload);
+  });
+  const config = { models: [metaModel], run_id: "popsg-meta-1", discover: true, concurrency: 2 };
+  const fetchPage = t.mock.fn(async () => [file(a)]);
+  const saveTags = t.mock.fn(async (candidate: PopSGVisionFile, _data: Record<string, unknown>, model: string) => {
+    assert.equal(candidate.id, a);
+    assert.equal(model, metaModel);
+  });
+  const deps: PopSGAiTagDeps = {
+    config, fetchPage, doneStates: async () => new Map(),
+    tagFile: (candidate, model, attempts) => tagPopSGFile(candidate, model, attempts, [], {
+      fetchImageData: refusalDeps.fetchImageData, loadCatalog: refusalDeps.loadCatalog,
+      saveTags, writeState: async () => {},
+    }),
+  };
+  const run = op(null, config.run_id);
+  const result = await handlePopSGAiTag(run, deps);
+  assert.equal(result.ok, true);
+  assert.equal(result.tagged, 1);
+  assert.equal(fetchPage.mock.callCount(), 1);
+  assert.equal(fetch.mock.callCount(), 1);
+  const [, init] = fetch.mock.calls[0].arguments;
+  assert.equal(new Headers(init?.headers).get("authorization"), "Bearer synthetic-meta-key");
+  assert.equal(JSON.parse(String(init?.body)).model, "muse-ember-1.1");
+  assert.deepEqual(saveTags.mock.calls.map(call => [call.arguments[0].id, call.arguments[2]]), [[a, metaModel]]);
+
+  fetchPage.mock.resetCalls();
+  const bare = await handlePopSGAiTag(run, { ...deps, config: { ...config, models: ["muse-ember-1.1"] } });
+  assert.equal(bare.ok, false);
+  assert.equal(fetchPage.mock.callCount(), 0);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("threads PopSG schema and validator overrides through z.ai, Anthropic direct, and OpenRouter/Meta paths", async (t) => {
+  const zaiModel = cfg.models[0];
+  const anthropicModel = "anthropic-direct/claude-sonnet-5-5";
+  const openRouterModel = "example/vision-model";
+  const anthropicEndpoint = "https://api.anthropic.com/v1/messages";
+  const openRouterEndpoint = "https://openrouter.ai/api/v1/chat/completions";
+  const schema = popSGTagSchemaForCharacters([]);
+  const cases = [
+    { name: "z.ai coding only", model: zaiModel, endpoint: ZAI_CODING_URL, mode: "json_object" },
+    { name: "z.ai coding key acquired", model: zaiModel, endpoint: ZAI_CODING_URL, mode: "json_object" },
+    { name: "Anthropic direct", model: anthropicModel, endpoint: anthropicEndpoint, mode: "tool_named" },
+    { name: "OpenRouter", model: openRouterModel, endpoint: openRouterEndpoint, mode: "json_schema" },
+    { name: "Meta direct", model: metaModel, endpoint: metaEndpoint, mode: "json_schema" },
+  ];
+
+  for (const provider of cases) {
+    await t.test(provider.name, async (subtest) => {
+      if (provider.endpoint === anthropicEndpoint) {
+        const previousBaseUrl = process.env.ANTHROPIC_BASE_URL;
+        process.env.ANTHROPIC_BASE_URL = new URL(anthropicEndpoint).origin;
+        subtest.after(() => {
+          if (previousBaseUrl === undefined) delete process.env.ANTHROPIC_BASE_URL;
+          else process.env.ANTHROPIC_BASE_URL = previousBaseUrl;
+        });
+      }
+      setModelPoolForTests({ openrouter: [zaiModel, openRouterModel], "anthropic-direct": [anthropicModel], "meta-direct": [metaModel] });
+      setSharedPopdamKeysForTests({ anthropic: "synthetic-anthropic-key" });
+      setModelRoutesForTests([]);
+      setStraitlyRoutingForTests("off");
+      setProviderRegistryForTests({});
+      resetCapabilityCacheForTests();
+      resetZaiCodingForTests();
+      setZaiCodingOnlyForTests(provider.name === "z.ai coding only");
+      if (provider.endpoint === ZAI_CODING_URL) setZaiCodingForTests("synthetic-zai-key", 4);
+      subtest.after(() => {
+        setModelPoolForTests(null);
+        setSharedPopdamKeysForTests(null);
+        setModelRoutesForTests(null);
+        setStraitlyRoutingForTests(null);
+        resetProviderRegistryForTests();
+        resetCapabilityCacheForTests();
+        resetZaiCodingForTests();
+      });
+
+      let payload: Record<string, unknown> = visualPayload;
+      let lastEndpoint = "";
+      const requests: Array<{ endpoint: string; body: ProviderRequestBody; headers: Headers }> = [];
+      subtest.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        const endpoint = String(input);
+        if (endpoint.startsWith("http://localhost/rest/v1/admin_config?")) return Response.json(null);
+        if (endpoint === "https://openrouter.ai/api/v1/models/user") {
+          return Response.json({ data: [zaiModel, openRouterModel].map(id => ({
+            id, architecture: { input_modalities: ["text", "image"] }, supported_parameters: ["structured_outputs", "response_format"],
+          })) });
+        }
+        assert.ok(endpoint === provider.endpoint || (provider.name === "z.ai coding key acquired" && endpoint === openRouterEndpoint), endpoint);
+        lastEndpoint = endpoint;
+        const request = new Request(input, init);
+        const body = await request.json() as ProviderRequestBody;
+        requests.push({ endpoint, body, headers: request.headers });
+        if (endpoint === metaEndpoint) return metaResponse(payload);
+        if (endpoint === anthropicEndpoint) {
+          const content = body.tools?.length
+            ? [{ type: "tool_use", id: "synthetic-tool", name: body.tools[0].name, input: payload }]
+            : [{ type: "text", text: JSON.stringify(payload) }];
+          return Response.json({ content, usage: { input_tokens: 1, output_tokens: 1 } });
+        }
+        return Response.json({ choices: [{ message: { content: JSON.stringify(payload) }, finish_reason: "stop" }] });
+      });
+      const validationEndpoints: string[] = [];
+      const validate = subtest.mock.fn((raw: Record<string, unknown>, _dropped: string[]) => {
+        validationEndpoints.push(lastEndpoint);
+        return validatePopSGTagData(raw, []).value;
+      });
+      const call = () => callTagAssetModel(
+        "synthetic-openrouter-key", provider.model, [{ role: "user", content: "Analyze synthetic artwork." }],
+        1000, 4000, undefined, [], provider.endpoint === metaEndpoint ? "synthetic-meta-key" : undefined,
+        { schemaName: POPSG_TAG_SCHEMA_NAME, schema, validate },
+      );
+      const accepted = await call();
+      assert.deepEqual(accepted.tagData, visualPayload);
+      assert.equal(accepted.outputMode, provider.mode);
+      assert.equal(validate.mock.callCount(), 1);
+      assert.equal(requests.length, 1);
+      const [{ endpoint, body, headers }] = requests;
+      assert.equal(endpoint, provider.endpoint);
+      if (endpoint === ZAI_CODING_URL) {
+        assert.equal(headers.get("authorization"), "Bearer synthetic-zai-key");
+        assert.deepEqual(body.response_format, { type: "json_object" });
+      } else if (endpoint === anthropicEndpoint) {
+        assert.ok(headers.get("x-api-key") === "synthetic-anthropic-key"
+          || headers.get("authorization") === "Bearer synthetic-anthropic-key");
+        assert.deepEqual(body.tool_choice, { type: "tool", name: "popsg_tag_asset" });
+        assert.equal(body.tools?.length, 1);
+        assert.equal(body.tools[0].name, "popsg_tag_asset");
+        assert.deepEqual(body.tools[0].input_schema, schema);
+      } else {
+        const sentSchema = endpoint === metaEndpoint ? body.text?.format : body.response_format?.json_schema;
+        assert.ok(sentSchema);
+        assert.equal(sentSchema.name, "popsg_tag_asset");
+        assert.deepEqual(sentSchema.schema, schema);
+      }
+
+      payload = { asset_tags: visualPayload.asset_tags };
+      requests.length = 0;
+      validationEndpoints.length = 0;
+      validate.mock.resetCalls();
+      await assert.rejects(call(), /character_ids must be an array/);
+      assert.equal(requests[0].endpoint, provider.endpoint);
+      assert.equal(validationEndpoints[0], provider.endpoint);
+      assert.deepEqual(validate.mock.calls[0].arguments[0], payload);
+      assert.ok(validate.mock.calls[0].error instanceof BatchSchemaValidationError);
+    });
+  }
+});
 
 test("assigns files across both configured models", async () => {
   const models = [...cfg.models, "example/second"];
