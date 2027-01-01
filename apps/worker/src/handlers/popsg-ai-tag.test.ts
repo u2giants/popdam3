@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handlePopSGAiTag, loadLicensedNamesFromClient, popsgVisionTags, recordPopSGHost, resetPopSGHostTallyForTests, tagPopSGFile, type LicensedNameCatalog, type PopSGAiTagDeps, type PopSGTagOutcome, type PopSGVisionFile } from "./popsg-ai-tag.js";
+import { handlePopSGAiTag, loadLicensedNamesFromClient, popsgTagRun, popsgVisionTags, recordPopSGHost, resetPopSGHostTallyForTests, tagPopSGFile, type LicensedNameCatalog, type PopSGAiTagDeps, type PopSGTagOutcome, type PopSGVisionFile } from "./popsg-ai-tag.js";
 import { CharacterReferenceValidationError, callTagAssetModel, validateTagAssetData } from "./ai-tagging-shared.js";
 import { POPSG_TAG_SCHEMA_NAME, popSGTagSchemaForCharacters, validatePopSGTagData } from "./popsg-tag-contract.js";
 import { BatchSchemaValidationError } from "../batch-result-repair.js";
@@ -25,6 +25,174 @@ const [a, b, c, d] = [1, 2, 3, 4].map(n => `00000000-0000-4000-8000-00000000000$
 const cfg = { models: ["z-ai/glm-5.3-flash"], run_id: "popsg-1", discover: true, untagged_only: true, concurrency: 4 };
 const file = (id: string): PopSGVisionFile => ({ id, filename: `${id}.ai`, relative_path: `x/${id}.ai`, file_extension: "ai", licensor_name: "Synthetic Licensor", property_folder: null, style_guide_folder: null, thumbnail_url: "https://t/x.jpg" });
 const op = (cursor: unknown = null, run_id = "popsg-1") => ({ status: "running", run_id, cursor } as unknown as OpState);
+
+const sampleUuid = (n: number) => `abcdef00-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const sampleConfig = {
+  mode: "sample", run_id: "synthetic-sample", models: ["meta-direct/muse-ember-1.1"], concurrency: 2,
+  sample_file_ids: [sampleUuid(1)],
+};
+const sampleOp = (cursor: unknown = 0): OpState => ({
+  ...op(cursor, sampleConfig.run_id), params: { rule_version: "vision-v2" },
+  progress: { pass_last_tagged_at: Date.now(), pass_retryable_failures: 1 },
+});
+
+test("invalid PopSG sample settings fail before candidate fetch or model lookup", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => assert.fail("unexpected database request"));
+  const cases: Array<[string, Record<string, unknown>, RegExp]> = [
+    ["empty list", { sample_file_ids: [] }, /unique UUIDs/],
+    ["non-array", { sample_file_ids: a }, /unique UUIDs/],
+    ["null list", { sample_file_ids: null }, /unique UUIDs/],
+    ["malformed UUID", { sample_file_ids: ["invalid"] }, /unique UUIDs/],
+    ["non-string ID", { sample_file_ids: [1] }, /unique UUIDs/],
+    ["case-insensitive duplicate", { sample_file_ids: [sampleUuid(1), sampleUuid(1).toUpperCase()] }, /unique UUIDs/],
+    ["oversize list", { sample_file_ids: Array.from({ length: 301 }, (_, i) => sampleUuid(i)) }, /unique UUIDs/],
+    ["missing list", { sample_file_ids: undefined }, /unique UUIDs/],
+    ["unknown mode", { mode: "other" }, /mode/],
+    ["discover mode with list", { mode: "discover", discover: true }, /mode/],
+    ["missing run ID", { run_id: undefined }, /run_id/],
+    ["mismatched run ID", { run_id: "other" }, /run_id/],
+    ["config discover flag", { discover: true }, /refuses discover:true/],
+    ["untagged-only sample", { untagged_only: true }, /refuses untagged_only:true/],
+    ["low concurrency", { concurrency: 1 }, /concurrency/],
+    ["high concurrency", { concurrency: 49 }, /concurrency/],
+    ["fractional concurrency", { concurrency: 2.5 }, /concurrency/],
+    ["missing models", { models: [] }, /distinct synchronous/],
+    ["duplicate models", { models: [sampleConfig.models[0], sampleConfig.models[0]] }, /distinct synchronous/],
+    ["invalid model", { models: ["invalid"] }, /distinct synchronous/],
+    ["too many models", { models: [1, 2, 3, 4, 5].map(n => `example/model-${n}`) }, /distinct synchronous/],
+  ];
+  for (const [label, overrides, error] of cases) {
+    const result = await handlePopSGAiTag(sampleOp(), { config: { ...sampleConfig, ...overrides } });
+    assert.equal(result.ok, false, label);
+    assert.equal(result.done, false, label);
+    assert.equal(result.error_stage, "candidate_fetch", label);
+    assert.match(result.error ?? "", error, label);
+  }
+  for (const run_id of [undefined, ""]) {
+    const result = await handlePopSGAiTag({ ...sampleOp(), run_id }, { config: sampleConfig });
+    assert.equal(result.error_stage, "candidate_fetch");
+    assert.match(result.error ?? "", /run_id/);
+  }
+  assert.throws(() => popsgTagRun(sampleConfig, sampleConfig.run_id, sampleConfig.models[0]), /refuses automatic discovery runs/);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("sample configuration refuses discover operations before any database or model request", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => assert.fail("unexpected database request"));
+  for (const config of [sampleConfig, { ...sampleConfig, mode: undefined }, { ...sampleConfig, sample_file_ids: undefined }]) {
+    for (const [params, error] of [
+      [{ automatic: true }, /refuses automatic discovery runs/],
+      [{ discover: true }, /refuses discover:true/],
+      [{ created_since: null }, /refuses created_since/],
+    ] as const) {
+      const result = await handlePopSGAiTag({ ...sampleOp(), params }, { config });
+      assert.equal(result.ok, false);
+      assert.equal(result.done, false);
+      assert.equal(result.error_stage, "candidate_fetch");
+      assert.match(result.error ?? "", error);
+    }
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("sample run accepts either explicit mode or ID list and keeps legacy discover mode", () => {
+  const ids = Array.from({ length: 300 }, (_, i) => sampleUuid(i));
+  const config = { ...sampleConfig, mode: undefined, sample_file_ids: [...ids].reverse().map(id => id.toUpperCase()) };
+  assert.deepEqual(popsgTagRun(config, config.run_id)?.sample_file_ids, ids);
+  assert.equal(popsgTagRun({ ...cfg, mode: "discover" }, cfg.run_id)?.discover, true);
+  assert.throws(() => popsgTagRun({ ...cfg, mode: "discover", discover: false }, cfg.run_id), /discover:true/);
+});
+
+test("sample queries each page by ID and completes a fully missing page without discovery", async (t) => {
+  const ids = Array.from({ length: 300 }, (_, i) => sampleUuid(i));
+  const urls: URL[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    urls.push(new URL(input instanceof Request ? input.url : String(input)));
+    return new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
+  });
+  const deps: PopSGAiTagDeps = {
+    config: { ...sampleConfig, concurrency: 48, sample_file_ids: ids },
+    fetchPage: async () => assert.fail("unexpected discovery"),
+    tagFile: async () => assert.fail("unexpected tag"),
+  };
+  let cursor: unknown = 0;
+  for (let start = 0; start < ids.length; start += 100) {
+    const result = await handlePopSGAiTag(sampleOp(cursor), deps);
+    const page = ids.slice(start, start + 100);
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.skipped, page.length);
+    assert.equal(result.nextOffset, page.at(-1));
+    assert.equal(result.done, start + page.length === ids.length);
+    assert.equal(result.full_pass, undefined);
+    cursor = result.nextOffset;
+    const url = urls.at(-1)!;
+    assert.match(url.pathname, /\/style_guide_files$/);
+    assert.equal(url.searchParams.get("id"), `in.(${page.join(",")})`);
+    assert.equal(url.searchParams.get("is_active"), "eq.true");
+    assert.equal(url.searchParams.get("thumbnail_url"), "not.is.null");
+    assert.equal(url.searchParams.get("order"), "id.asc");
+  }
+  const exhausted = await handlePopSGAiTag(sampleOp(cursor), deps);
+  assert.deepEqual(exhausted, { ok: true, done: true, tagged: 0, skipped: 0, failed: 0, failure_samples: [], skip_samples: [], nextOffset: cursor });
+  assert.equal(urls.length, 3);
+});
+
+test("sample resumes in sorted ID order and re-tags completed files within each page", async () => {
+  const ids = Array.from({ length: 18 }, (_, i) => sampleUuid(i));
+  const seen: string[] = [];
+  const pages: string[][] = [];
+  const completed = new Map([[ids[0], { status: "completed", attempt_count: 3, rule_version: "vision-v2" }]]);
+  let stateReads = 0;
+  const deps: PopSGAiTagDeps = {
+    config: { ...sampleConfig, sample_file_ids: [...ids].reverse().map(id => id.toUpperCase()) },
+    fetchPage: async () => assert.fail("unexpected discovery"),
+    fetchSamplePage: async page => {
+      pages.push(page);
+      // Include an outside ID, an ID belonging to a later page, a duplicate,
+      // and omit a page's last ID to exercise cursor advancement.
+      return [file(sampleUuid(99)), file(ids[17]), ...page.filter(id => id !== ids[7]).reverse().map(file), file(page[0])];
+    },
+    doneStates: async () => { stateReads++; return completed; },
+    tagFile: async (f, model, attempts) => {
+      assert.equal(model, sampleConfig.models[0]);
+      assert.equal(attempts, 1);
+      seen.push(f.id);
+      return f.id === ids[15] ? { outcome: "failed" } : { outcome: "tagged" };
+    },
+  };
+  let cursor: unknown = 0;
+  for (const [index, expected] of [
+    { done: false, skipped: 1, failed: 0, nextOffset: ids[7] },
+    { done: false, skipped: 0, failed: 1, nextOffset: ids[15] },
+    { done: true, skipped: 0, failed: 0, nextOffset: ids[17] },
+  ].entries()) {
+    const result = await handlePopSGAiTag(sampleOp(cursor), deps);
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.done, expected.done);
+    assert.equal(result.nextOffset, expected.nextOffset);
+    assert.equal(result.skipped, expected.skipped);
+    assert.equal(result.failed, expected.failed);
+    assert.equal(result.full_pass, undefined);
+    assert.deepEqual(pages[index], ids.slice(index * 8, index * 8 + 8));
+    cursor = result.nextOffset;
+  }
+  assert.equal(stateReads, 0);
+  assert.deepEqual(seen, ids.filter(id => id !== ids[7]));
+});
+
+test("a Meta refusal stops the sample without advancing its cursor", async () => {
+  const result = await handlePopSGAiTag(sampleOp(), {
+    config: sampleConfig,
+    fetchSamplePage: async ids => ids.map(file),
+    tagFile: async () => ({ outcome: "refused" }),
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.done, false);
+  assert.equal(result.error_stage, "model_inference");
+  assert.equal(result.nextOffset, undefined);
+  assert.equal(result.failed, 0);
+  assert.equal(result.full_pass, undefined);
+});
 
 test("tags only files without a completed vision state and advances the cursor", async () => {
   const seen: string[] = [];
