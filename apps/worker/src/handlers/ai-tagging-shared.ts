@@ -693,6 +693,12 @@ export function isRetryableTagTransportError(error: unknown): boolean {
   return error.name === "TimeoutError" || error.name === "AbortError" || /(?:timed out|timeout|fetch failed)/i.test(error.message);
 }
 
+export interface CallTagAssetModelOptions {
+  schemaName?: string;
+  schema?: Record<string, unknown>;
+  validate?: (raw: Record<string, unknown>, droppedOut: string[]) => Record<string, unknown>;
+}
+
 let lastZaiFallbackLog = 0;
 export async function callTagAssetModel(
   apiKey: string,
@@ -704,9 +710,12 @@ export async function callTagAssetModel(
   characterCatalogIds?: string[],
   /** The Meta key to use, for a caller that notes a refusal against it; `apiKey` may belong to another provider. */
   metaApiKey?: string,
+  options?: CallTagAssetModelOptions,
 ): Promise<TagAssetCompletionResult> {
   const directColab = model.trim().startsWith(COLAB_DIRECT_PREFIX);
   if (directColab) colabModelId(model);
+  const effectiveSchemaName = options?.schemaName ?? "tag_asset";
+  const effectiveSchema = options?.schema ?? tagAssetSchemaForCharacters(characterCatalogIds);
   const zaiCapabilities = () => ({
     modelId: model, imageInput: true, tools: false, toolChoice: false, toolChoiceModes: [], structuredOutputs: false, jsonObject: true,
     prefer: ["json_object" as const], source: "override" as const, fetchedAt: new Date().toISOString(),
@@ -720,10 +729,21 @@ export async function callTagAssetModel(
     lastRepairLog.set(model, Date.now());
     logger.info("ai-tag: dropped tags while repairing model answer", { model, dropped_tags: dropped.slice(0, 40) });
   };
-  const validateZaiTagData = (raw: Record<string, unknown>) => {
+  const validateTagData = (raw: Record<string, unknown>, logInvalidSample = false) => {
     const dropped: string[] = [];
+    if (options?.validate) {
+      const value = options.validate(raw, dropped);
+      droppedTags = dropped;
+      return value;
+    }
     const value = normalizeTagAssetData(raw, dropped);
-    validateTagAssetData(value, "structured");
+    try { validateTagAssetData(value, "structured"); } catch (error) {
+      if (logInvalidSample && !recentlyLogged(lastInvalidSampleLog)) {
+        lastInvalidSampleLog.set(model, Date.now());
+        logger.warn("ai-tag: invalid structured tag sample", { model, asset_tags: String(JSON.stringify(raw.asset_tags)).slice(0, 1200), dropped_tags: dropped.slice(0, 40) });
+      }
+      throw error;
+    }
     if (characterCatalogIds !== undefined) validateTagCharacterBinding(value.character_ids, characterCatalogIds);
     keepAccepted(dropped);
     return value;
@@ -737,10 +757,10 @@ export async function callTagAssetModel(
   // subscription only (waiting for a slot and retrying 429/5xx), never falling back.
   if (isZaiModel(model) && !isHardProviderPin(provider) && await zaiCodingOnly()) {
     return toResult(await executeStructuredOutput({
-      apiKey: "", model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
+      apiKey: "", model, messages, schemaName: effectiveSchemaName, schema: effectiveSchema,
       capabilities: zaiCapabilities(), timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS,
       completion: (_k, req, t) => zaiCodingOnlyCompletion(req, t),
-      isTerminalError: () => true, validate: validateZaiTagData,
+      isTerminalError: () => true, validate: raw => validateTagData(raw),
     }));
   }
 
@@ -752,10 +772,10 @@ export async function callTagAssetModel(
   if (zaiKey) {
     try {
       return toResult(await executeStructuredOutput({
-        apiKey: zaiKey, model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
+        apiKey: zaiKey, model, messages, schemaName: effectiveSchemaName, schema: effectiveSchema,
         capabilities: zaiCapabilities(), timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS,
         completion: zaiCodingBusyAwareCompletion,
-        isTerminalError: () => true, validate: validateZaiTagData,
+        isTerminalError: () => true, validate: raw => validateTagData(raw),
       }));
     } catch (error) {
       if (error instanceof CentralAiKeyUnavailableError || isModelNotInPoolError(error)) throw error;
@@ -770,11 +790,11 @@ export async function callTagAssetModel(
   if (isAnthropicDirectModel(model)) {
     await requirePooledModel(model);
     return toResult(await executeStructuredOutput({
-      apiKey: "", model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
+      apiKey: "", model, messages, schemaName: effectiveSchemaName, schema: effectiveSchema,
       capabilities: anthropicDirectCapabilities(model), timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS,
       completion: anthropicDirectChatCompletion, zaiFirst: false,
       isTerminalError: (error) => isTerminalAnthropicDirectError(error) || isRetryableTagTransportError(error),
-      validate: validateZaiTagData,
+      validate: raw => validateTagData(raw),
     }));
   }
   const directMeta = isMetaDirectModel(model);
@@ -814,7 +834,7 @@ export async function callTagAssetModel(
     fetchedAt: new Date().toISOString(),
   } : await getRuntimeModelCapabilities(selectedApiKey, model);
   const runOnce = (prov: ChatCompletionRequest["provider"]) => executeStructuredOutput({
-    apiKey: selectedApiKey, model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
+    apiKey: selectedApiKey, model, messages, schemaName: effectiveSchemaName, schema: effectiveSchema,
     capabilities, timeoutMs, maxTokens, provider: directMeta || directColab ? undefined : prov, budgetMs: TAG_LADDER_BUDGET_MS,
     openRouterFirst: !directMeta && !directColab && model.trim().toLowerCase().startsWith("z-ai/"),
     zaiFirst: false, // subscription already tried above
@@ -825,20 +845,7 @@ export async function callTagAssetModel(
       : directColab
         ? (error) => isTerminalColabVisionApiError(error) || isTagProviderContentFilterRefusal(error) || isRetryableTagTransportError(error)
         : undefined,
-    validate(raw) {
-      const dropped: string[] = [];
-      const value = normalizeTagAssetData(raw, dropped);
-      try { validateTagAssetData(value, "structured"); } catch (error) {
-        if (!recentlyLogged(lastInvalidSampleLog)) {
-          lastInvalidSampleLog.set(model, Date.now());
-          logger.warn("ai-tag: invalid structured tag sample", { model, asset_tags: String(JSON.stringify(raw.asset_tags)).slice(0, 1200), dropped_tags: dropped.slice(0, 40) });
-        }
-        throw error;
-      }
-      if (characterCatalogIds !== undefined) validateTagCharacterBinding(value.character_ids, characterCatalogIds);
-      keepAccepted(dropped);
-      return value;
-    },
+    validate: raw => validateTagData(raw, true),
   });
   // Owner ruling 2026-11-30 4:34 PM EST: "we don't have sensitive content". When a host
   // refuses an image as sensitive (content filter), retry on other OpenRouter hosts,
