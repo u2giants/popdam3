@@ -15,7 +15,7 @@ import type { OpState } from "./types.js";
 import { isTransientInterruption, isValidAutoResumeCursor } from "./operation-retry.js";
 import { alertStalledTagging, popdamWaitingPage, stallAlertDeps, type PopdamWaiting } from "./tagging-stall-alert.js";
 import { assignedVisionModels } from "./handlers/ai-tagging.js";
-import { loadPopSGVisionStates, popSGVisionDone, POPSG_AI_TAG_CONFIG_KEY, POPSG_VISION_RULE_VERSION } from "./handlers/popsg-ai-tag.js";
+import { isPopSGSampleConfig, loadPopSGVisionStates, popSGVisionDone, POPSG_AI_TAG_CONFIG_KEY, POPSG_VISION_RULE_VERSION } from "./handlers/popsg-ai-tag.js";
 import { asJson, storedOperations, type RpcArgs, type RpcName } from "./db-values.js";
 
 export const AUTO_TAG_CHECK_MS = 5 * 60 * 1000;
@@ -162,23 +162,32 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
   const popsg = ops[POPSG_AUTO_OP];
   const createdSince = new Date(now - POPSG_LOOKBACK_MS).toISOString();
   const fullPass = fullPassDue(popsg, now);
-  if (idle(POPSG_AUTO_OP, popsg, now) && (fullPass || await deps.popsgPending(createdSince))) {
+  if (idle(POPSG_AUTO_OP, popsg, now)) {
     // The PopSG handler only runs when its run_id matches AI_TAG_POPSG_RUN.
     const runId = await deps.popsgRunId();
-    if (runId) {
+    if (runId && (fullPass || await deps.popsgPending(createdSince))) {
       const state = freshQueuedState(runId, nowIso, popsg);
       // The window is fixed here, so a resumed run keeps it. The weekly full pass
       // has none and picks up older files that were missed.
       state.params = { automatic: true, ...(fullPass ? { rule_version: POPSG_VISION_RULE_VERSION } : { created_since: createdSince }) };
       if (popsg?.progress?.full_pass) state.progress = { full_pass: popsg.progress.full_pass };
       if (await deps.queue(POPSG_AUTO_OP, state, popsg?.state_revision ?? 0)) queued.push(POPSG_AUTO_OP);
-    } else {
-      logger.warn("auto-tag: PopSG tagging is due but AI_TAG_POPSG_RUN has no run_id");
+    } else if (!runId && fullPass) {
+      logger.warn("auto-tag: PopSG full pass is due but AI_TAG_POPSG_RUN has no discover run");
     }
   }
   if (queued.length) logger.info("auto-tag: queued automatic tagging", { ops: queued });
   if (popdamFailure) throw popdamFailure.error;
   return queued;
+}
+
+export async function popsgRunId(): Promise<string | null> {
+  const { data, error } = await db().from("admin_config").select("value").eq("key", POPSG_AI_TAG_CONFIG_KEY).maybeSingle();
+  if (error) throw new Error(`auto-tag PopSG run check: ${error.message}`);
+  const config = data?.value as Record<string, unknown> | null | undefined;
+  if (isPopSGSampleConfig(config) || config?.discover !== true
+    || (config.mode !== undefined && config.mode !== "discover")) return null;
+  return typeof config.run_id === "string" && config.run_id ? config.run_id : null;
 }
 
 const defaultDeps: AutoTagDeps = {
@@ -203,12 +212,7 @@ const defaultDeps: AutoTagDeps = {
     }
     return false;
   },
-  async popsgRunId() {
-    const { data, error } = await db().from("admin_config").select("value").eq("key", POPSG_AI_TAG_CONFIG_KEY).maybeSingle();
-    if (error) throw new Error(`auto-tag PopSG run check: ${error.message}`);
-    const runId = (data?.value as { run_id?: unknown } | null)?.run_id;
-    return typeof runId === "string" && runId ? runId : null;
-  },
+  popsgRunId,
   async loadOps() {
     const { data, error } = await db().from("admin_config").select("value").eq("key", "BULK_OPERATIONS").maybeSingle();
     if (error) throw new Error(`auto-tag load: ${error.message}`);

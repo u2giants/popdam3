@@ -1,6 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { maybeQueueAutoTagging, queueThroughGuardedWrite, resetAutoTagForTests, AUTO_TAG_CHECK_MS, FAILED_RETRY_MS, type AutoTagDeps } from "./auto-tag-new.js";
+import { maybeQueueAutoTagging, popsgRunId, queueThroughGuardedWrite, resetAutoTagForTests, AUTO_TAG_CHECK_MS, FAILED_RETRY_MS, type AutoTagDeps } from "./auto-tag-new.js";
 import { requestTaggingRestart } from "./meta-refusal.js";
 import type { OpState } from "./types.js";
 
@@ -17,6 +17,36 @@ function deps(over: Partial<AutoTagDeps> = {}, ops: Record<string, OpState> = {}
   return { d, ops, calls, advance: (ms: number) => { t += ms; } };
 }
 beforeEach(() => resetAutoTagForTests());
+
+test("the automatic scheduler only discovers with a discover configuration", async (t) => {
+  const runId = "synthetic-run";
+  let value: Record<string, unknown>;
+  const fetch = t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    assert.match(url.pathname, /\/admin_config$/);
+    assert.equal(url.searchParams.get("key"), "eq.AI_TAG_POPSG_RUN");
+    return Response.json([{ value }]);
+  });
+  const { d, calls, advance } = deps({
+    popsgRunId, popdamWaiting: async () => [],
+    popsgPending: async () => assert.fail("unexpected discovery check"),
+  });
+  for (const config of [
+    { discover: true, sample_file_ids: ["abcdef00-0000-4000-8000-000000000001"] },
+    { discover: true, mode: "sample" },
+    { discover: false },
+  ]) {
+    value = { run_id: runId, ...config };
+    assert.deepEqual(await maybeQueueAutoTagging(d), []);
+    advance(AUTO_TAG_CHECK_MS);
+  }
+  assert.equal(calls.length, 0);
+  value = { run_id: runId, discover: true, mode: "discover" };
+  assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-popsg"]);
+  assert.equal(calls[0].state.run_id, runId);
+  assert.equal(calls[0].state.params?.automatic, true);
+  assert.equal(fetch.mock.callCount(), 4);
+});
 
 test("queues both systems when new files wait and runs are idle", async () => {
   const { d, calls } = deps({}, { "ai-tag-popsg": { status: "completed", state_revision: 7, updated_at: new Date(0).toISOString() } });

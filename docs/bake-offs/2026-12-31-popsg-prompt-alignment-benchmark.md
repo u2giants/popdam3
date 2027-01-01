@@ -1,6 +1,6 @@
 ---
-summary: "PopSG pre-deploy N=100: Ember led GLM on blind score (3.58/3.36), Character F1 (76.3%/73.7%), and p50 (7.1s/9.7s). Albert's Phase 2 decision is pending."
-kind: proof
+summary: "Albert Hazan chose Muse Ember 1.1 for PopSG vision tagging on 2027-01-01, forward-only under vision-v2 with no bulk re-tag of existing files."
+kind: decision
 status: current
 read-when: choosing or evaluating the PopSG vision tagging model (AI_TAG_POPSG_RUN), reviewing plan_popsg_prompt_alignment.md Phase 2 Step 7, or tuning Option B2 residual motif allowlists
 ---
@@ -61,9 +61,9 @@ Raw name matches use normalized whole words. Categories overlap and include coin
 
 The dropped generic uses include visual descriptors, colors, and layout terms. The counts identify candidates for testing changes to the exact-tag allowlist against the same leak and search checks.
 
-## Pending decision
+## Decision (2027-01-01)
 
-Muse Ember 1.1 led on both judges' scores, Character F1, and p50/p95 latency. GLM had fewer raw Licensor or Property matches and lower reference cost. Albert's [Phase 2 Step 7](../../plan_popsg_prompt_alignment.md#phase-2--gated-model-decision--optional-re-tag-only-after-phase-1-step-6) decision covers any model switch and rule-version bump. Phase 1 uses `vision-v2`. Any approved rollout follows the PopSG Search test set and bounded sample in Step 8, with model choices managed in the [POP Admin Portal](../decisions/2026-12-24-models-only-in-central-admin.md).
+Muse Ember 1.1 led on both judges' scores, Character F1, and p50/p95 latency. GLM had fewer raw Licensor or Property matches and lower reference cost. Albert Hazan [chose Muse Ember 1.1 forward-only](../decisions/2027-01-01-popsg-vision-tagging-uses-muse-ember-forward-only.md) under `vision-v2`, with no bulk re-tag of existing files. Step 8 gates the rollout on the PopSG Search test set and bounded sample.
 
 ## Evidence archive
 

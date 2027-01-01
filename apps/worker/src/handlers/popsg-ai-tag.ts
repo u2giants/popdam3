@@ -13,6 +13,7 @@ import { ColabVisionApiError } from "../colab-vision-api.js";
 import type { OutputAttempt } from "../structured-output.js";
 import type { BatchResult, OpState } from "../types.js";
 import { isValidAutoResumeCursor } from "../operation-retry.js";
+import { rowOrThrow } from "../db-result.js";
 import { parallelModel, type ParallelTagRun } from "./ai-tag-parallel.js";
 import { callAlongTaggingRoute, TaggingRefusedError, withMetaRefusalNoted, type VisionModels } from "../meta-refusal.js";
 import { assignedVisionModels, isProviderRulesUnavailable, settledPool, isRetryableStructuredOutputError } from "./ai-tagging.js";
@@ -34,6 +35,10 @@ export const TERMINAL_ERROR_CODES = new Set(["content_filtered", "image_unavaila
 const AI_TIMEOUT_MS = 60_000;
 const MAX_ATTEMPTS = 3;
 const PAGE_MULTIPLIER = 4;
+const SAMPLE_ID_LIMIT = 300;
+// Keep each ID predicate within the worker's database URL limit.
+const SAMPLE_QUERY_ID_LIMIT = 100;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface PopSGVisionFile {
   id: string; filename: string; relative_path: string; file_extension: string | null;
@@ -354,6 +359,7 @@ export function popSGVisionDone(st: PopSGVisionState | undefined): boolean {
 export interface PopSGAiTagDeps {
   config?: unknown;
   fetchPage?: (afterId: string | null, limit: number, createdSince?: string) => Promise<PopSGVisionFile[]>;
+  fetchSamplePage?: (ids: string[]) => Promise<PopSGVisionFile[]>;
   doneStates?: (ids: string[]) => Promise<Map<string, PopSGVisionState>>;
   loadScrapeCharacters?: (ids: string[]) => Promise<Map<string, string[]>>;
   tagFile?: (file: PopSGVisionFile, model: string, attempts: number, scrapeCharacterIds?: readonly string[]) => Promise<PopSGTagOutcome>;
@@ -376,21 +382,64 @@ async function fetchPageDefault(afterId: string | null, limit: number, createdSi
   if (error) throw new Error(`candidate fetch: ${error.message}`);
   return (data ?? []) as PopSGVisionFile[];
 }
+
+async function fetchSamplePageDefault(ids: string[]): Promise<PopSGVisionFile[]> {
+  if (!ids.length) return [];
+  const result = await db().from("style_guide_files").select("id, filename, relative_path, file_extension, licensor_name, property_folder, style_guide_folder, thumbnail_url")
+    .eq("is_active", true).not("thumbnail_url", "is", null).in("id", ids).order("id");
+  const files = (rowOrThrow(result, "PopSG sample candidates") ?? []) as PopSGVisionFile[];
+  const idSet = new Set(ids);
+  return files.filter(f => idSet.has(f.id.toLowerCase()));
+}
+
 export async function loadPopSGVisionStates(ids: string[]) {
   const { data, error } = await db().from("style_guide_tagging_state").select("style_guide_file_id, status, attempt_count, rule_version, error_code").eq("pipeline", "vision").in("style_guide_file_id", ids);
   if (error) throw new Error(`state fetch: ${error.message}`);
   return new Map((data ?? []).map(r => [r.style_guide_file_id as string, { status: r.status as string, attempt_count: Number(r.attempt_count) || 0, rule_version: (r.rule_version as string | null) ?? null, error_code: (r.error_code as string | null) ?? null }]));
 }
 
-export function popsgTagRun(value: unknown, runId: string | undefined, centralPrimary?: string): ParallelTagRun | null {
+interface PopSGTagRun extends ParallelTagRun {
+  sample_file_ids?: string[];
+}
+
+export function isPopSGSampleConfig(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const config = value as Record<string, unknown>;
+  return config.mode === "sample" || config.sample_file_ids !== undefined;
+}
+
+export function popsgTagRun(value: unknown, runId: string | undefined, centralPrimary?: string): PopSGTagRun | null {
   if (value == null) return null;
   if (typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid PopSG tagging configuration");
   const config = value as Record<string, unknown>;
-  if (config.enabled === false || config.run_id !== runId) return null;
-  if (config.discover !== true || typeof runId !== "string" || !runId) {
-    throw new Error("PopSG tagging requires discover:true and the operation's run_id");
+  const sample = isPopSGSampleConfig(config);
+  if (config.mode !== undefined && config.mode !== (sample ? "sample" : "discover")) {
+    throw new Error("Invalid PopSG tagging mode");
   }
-  if (config.max_cursor !== undefined) throw new Error("A whole-library run does not take a trial cursor");
+  let sampleIds: string[] | undefined;
+  if (sample) {
+    if (typeof runId !== "string" || !runId || config.run_id !== runId) throw new Error("PopSG sample mode requires the operation's run_id");
+    if (config.discover === true) throw new Error("PopSG sample mode refuses discover:true");
+    if (centralPrimary !== undefined) throw new Error("PopSG sample mode refuses automatic discovery runs");
+    if (config.untagged_only === true) throw new Error("PopSG sample mode refuses untagged_only:true");
+    const rawIds = config.sample_file_ids;
+    const invalidIds = "PopSG sample mode requires 1 to 300 unique UUIDs in sample_file_ids";
+    if (!Array.isArray(rawIds) || !rawIds.length || rawIds.length > SAMPLE_ID_LIMIT) throw new Error(invalidIds);
+    const normalized = new Set<string>();
+    for (const id of rawIds) {
+      if (typeof id !== "string" || !UUID.test(id)) throw new Error(invalidIds);
+      normalized.add(id.toLowerCase());
+    }
+    if (normalized.size !== rawIds.length) throw new Error(invalidIds);
+    sampleIds = [...normalized].sort();
+    if (config.enabled === false) return null;
+  } else {
+    if (config.enabled === false || config.run_id !== runId) return null;
+    if (config.discover !== true || typeof runId !== "string" || !runId) {
+      throw new Error("PopSG tagging requires discover:true and the operation's run_id");
+    }
+  }
+  if (config.max_cursor !== undefined) throw new Error(sample ? "A PopSG sample run does not take a trial cursor" : "A whole-library run does not take a trial cursor");
   if (typeof config.concurrency !== "number" || !Number.isInteger(config.concurrency) || config.concurrency < 2 || config.concurrency > 48) {
     throw new Error("PopSG tagging concurrency must be between two and forty-eight");
   }
@@ -407,7 +456,8 @@ export function popsgTagRun(value: unknown, runId: string | undefined, centralPr
     throw new Error("PopSG tagging requires one to four distinct synchronous OpenRouter, meta-direct, or colab-direct models");
   }
   return {
-    run_id: runId, models: models as string[], concurrency: config.concurrency, discover: true,
+    run_id: runId, models: models as string[], concurrency: config.concurrency,
+    ...(sampleIds ? { sample_file_ids: sampleIds } : { discover: true }),
     ...(config.force === true ? { force: true } : {}),
     ...(config.untagged_only === true ? { untagged_only: true } : {}),
   };
@@ -420,25 +470,47 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
     if (error) return { ok: false, done: false, error: "PopSG tagging config unavailable" };
     setting = data?.value;
   }
-  let run: ParallelTagRun | null;
+  let run: PopSGTagRun | null;
   let assigned: VisionModels | undefined;
   try {
+    if (isPopSGSampleConfig(setting)) {
+      if (opState.params?.automatic === true) throw new Error("PopSG sample mode refuses automatic discovery runs");
+      if (opState.params?.discover === true) throw new Error("PopSG sample mode refuses discover:true");
+      if (opState.params?.created_since !== undefined) throw new Error("PopSG sample mode refuses created_since");
+    }
     if (opState.params?.automatic === true) assigned = await assignedVisionModels();
     run = popsgTagRun(setting, opState.run_id, assigned?.primary);
   }
   catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
-  if (!run?.discover) return { ok: false, done: false, error: `PopSG tagging requires ${POPSG_AI_TAG_CONFIG_KEY} with discover:true and the operation's run_id` };
+  if (!run) return { ok: false, done: false, error: `PopSG tagging requires an enabled ${POPSG_AI_TAG_CONFIG_KEY} with the operation's run_id`, error_stage: "candidate_fetch" };
   const cursor = typeof opState.cursor === "string" && isValidAutoResumeCursor("ai-tag-popsg", opState.cursor) ? opState.cursor : null;
+  const sampleCursor = cursor?.toLowerCase();
+  const remainingIds = run.sample_file_ids?.filter(id => !sampleCursor || id > sampleCursor);
+  const pageSize = run.concurrency * PAGE_MULTIPLIER;
+  const pageIds = remainingIds?.slice(0, Math.min(pageSize, SAMPLE_QUERY_ID_LIMIT));
+  if (pageIds && !pageIds.length) {
+    return { ok: true, done: true, tagged: 0, skipped: 0, failed: 0, failure_samples: [], skip_samples: [], nextOffset: cursor ?? 0 };
+  }
   let createdSince: string | undefined;
   try { createdSince = createdSinceParam(opState.params?.created_since); }
   catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
   let files: PopSGVisionFile[];
-  let states: Map<string, PopSGVisionState>;
+  let states = new Map<string, PopSGVisionState>();
   try {
-    files = await (deps.fetchPage ?? fetchPageDefault)(cursor, run.concurrency * PAGE_MULTIPLIER, createdSince);
-    states = files.length ? await (deps.doneStates ?? loadPopSGVisionStates)(files.map(f => f.id)) : new Map();
+    if (pageIds) {
+      const rows = await (deps.fetchSamplePage ?? fetchSamplePageDefault)(pageIds);
+      const byId = new Map(rows.map(f => [f.id.toLowerCase(), f]));
+      // Resolve only the requested IDs, once each and in cursor order.
+      files = pageIds.flatMap(id => {
+        const file = byId.get(id);
+        return file ? [file] : [];
+      });
+    } else {
+      files = await (deps.fetchPage ?? fetchPageDefault)(cursor, pageSize, createdSince);
+      if (files.length) states = await (deps.doneStates ?? loadPopSGVisionStates)(files.map(f => f.id));
+    }
   } catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
-  if (!files.length) {
+  if (!pageIds && !files.length) {
     // The pass reached the end. A full pass counts only when the rule version it
     // was queued with is still current: a pass split by a rule change is not whole.
     const fullPass = cursor && !createdSince && opState.params?.rule_version === POPSG_VISION_RULE_VERSION
@@ -453,8 +525,8 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
     }
     return { ok: true, done: true, tagged: 0, skipped: 0, failed: 0, failure_samples: [], skip_samples: [], nextOffset: cursor ?? 0, ...fullPass };
   }
-  const todo = files.filter(f => !popSGVisionDone(states.get(f.id)));
-  const skipped = files.length - todo.length;
+  const todo = pageIds ? files : files.filter(f => !popSGVisionDone(states.get(f.id)));
+  const skipped = (pageIds?.length ?? files.length) - todo.length;
   // Undefined when the batch lookup is skipped, so tagPopSGFile does its own (#1532).
   let scrapeChars: Map<string, string[]> | undefined;
   if (todo.length && (deps.loadScrapeCharacters || !deps.tagFile)) {
@@ -480,5 +552,6 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
   const counts = { tagged, skipped, failed, retryable_failures: retryable, visual_analysis_unavailable: unavailable, failure_samples: failureSamples, skip_samples: [] };
   // Walking on would only be refused again. The run stops here; the next automatic check queues a new one.
   if (refused) return { ok: false, done: false, ...counts, error: `PopSG tagging stopped: every approved tagging service refuses the account. ${refused} files wait and keep their attempts`, error_stage: "model_inference" };
+  if (pageIds) return { ok: true, done: remainingIds?.length === pageIds.length, ...counts, nextOffset: pageIds[pageIds.length - 1] };
   return { ok: true, done: false, ...counts, nextOffset: files[files.length - 1].id };
 }
