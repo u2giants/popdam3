@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2199 plan, performance review rank 3 of 17. Tag new PopSG files without walking the whole library twice. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2199, or changing how automatic PopSG tagging finds its files
 ---
 
@@ -17,16 +17,16 @@ Written December 24, 2026 by Claude from the December 24, 2026 performance revie
 
 ## STATUS
 
-A fresh session starts at the first open row.
+Both live checks passed. See [issue 2199](https://github.com/u2giants/popdam3/issues/2199) for the aggregate results.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
 | 1 | Record the waste in tests | ✅ done | helper-ok | On the old code a run for 3 new files among 1,000 finished ones looked at 2,006 files. Tests marked `#2199` in `popsg-ai-tag.test.ts` and `auto-tag-new.test.ts` |
 | 2 | Limit automatic runs to new files | ✅ done | lead-only | Same tests: 3 files looked at; a damaged date is refused; a resumed run keeps its window. Live query plan: 15 ms a page on the date index |
 | 3 | Start another pass only for a reason | ✅ done | lead-only | Same tests: a clean pass and a final refusal end after one pass; a retry makes a second |
-| 4 | Prove it live | 🔄 half done | lead-only | Live December 25, 2026, 12:40 AM EST. Full pass ended 3:22 AM EST: one walk, 434 tagged, 0 failed. The December 30 short run tagged 159, skipped 994 and failed on none. Open: the first weekly full pass, due January 1, 2027 at 3:22 AM EST, and the short run that follows it. Scheduled checks run on weekdays in January and February 2027 |
+| 4 | Prove it live | ✅ done | lead-only | December 30 short run used 14 days, tagged 159, skipped 994 and failed on none. January 1 weekly run finished at 3:44 AM EST under vision-v2. One walk covered 223,729 files across 1,166 populated pages and a final empty page. |
 
-- [ ] live proof
+- [x] live proof
 
 As built: the last full pass is kept in the job's `progress.full_pass` with its rule version. None is recorded before the release, so the first automatic run after it is a full one, and the short runs follow. When a full pass is due, the automatic check can queue it without a new file. Short runs require pending files. Both require an idle operation and a valid run ID. A run started by an administrator is not recorded as a full pass.
 
@@ -175,11 +175,11 @@ N/A for outside input: the job reads PopDAM's own records. The cases that matter
 
 **Done when:**
 
-- [ ] An automatic run looks at new files only, and the weekly full pass is recorded.
-- [ ] No file is tagged or paid for twice.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] An automatic run looks at new files only, and the weekly full pass is recorded.
+- [x] No file is tagged or paid for twice.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A file outside the window can wait up to a week. An administrator can start a full run at any time.
 
