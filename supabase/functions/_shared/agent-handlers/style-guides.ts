@@ -197,8 +197,8 @@ export async function handleCompleteStyleGuideCrawl(body: Record<string, unknown
   // Mirrors INGESTABLE_EXTENSIONS in apps/bridge-agent/src/style-guide-crawler.ts
   // so an older agent build cannot reintroduce unrenderable files.
   const ingestable = files.filter((f) => {
-    const ext = typeof f.file_extension === "string" ? f.file_extension.toLowerCase() : "";
-    return SG_INGESTABLE_EXTENSIONS.has(ext);
+    if (f.file_extension === null) return false;
+    return SG_INGESTABLE_EXTENSIONS.has(requireText(f, "file_extension").toLowerCase());
   });
   if (ingestable.length !== files.length) {
     console.warn("[complete-style-guide-crawl] Dropped unrenderable files", {
