@@ -77,7 +77,7 @@ export function BambooRoseDialog({ open, onClose }: Props) {
       }
       const { rows, checks: notes } = buildBambooRoseRows(parsed, facts as OrderListFact[], opts);
       const bytes = await fillBambooRoseTemplate(await template.arrayBuffer(), rows);
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
       const a = document.createElement("a");
       a.href = url;
       a.download = `Bamboo Rose - ${hfc.name.replace(/\.xlsx$/i, "")}.xlsx`;
