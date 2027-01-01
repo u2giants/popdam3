@@ -296,14 +296,17 @@ export async function tagPopSGFile(
       },
     });
   };
+  // Administrator runs share Meta key retries but keep their selected model (#2312).
+  const route = assigned ?? (isMetaDirectModel(model) ? { primary: model, fallback: null, providerPin: null } : undefined);
   const callRouted = async (m: string) => {
+    if (!assigned && m !== model) throw new TaggingRefusedError();
     const key = await (deps.getApiKey ?? getAiTaggingApiKey)(m);
     return withMetaRefusalNoted(key, () => callModel(key, m));
   };
   for (let retry = 0; retry <= 1; retry++) {
     try {
-      const result = assigned
-        ? await callAlongTaggingRoute(assigned, callRouted, e => !isProviderRulesUnavailable(e))
+      const result = route
+        ? await callAlongTaggingRoute(route, callRouted, e => !isProviderRulesUnavailable(e))
         : await callModel(apiKey, model);
       recordPopSGModelResult(result);
       tagResult = result;
