@@ -115,6 +115,12 @@ describe("style guide crawl", () => {
     expect(calls.upsert_style_guide_crawl_files[0].p_rows).toEqual([{ ...file, has_talent_likeness: null }]);
   });
 
+  it("skips null and unsupported extensions while storing supported files", async () => {
+    const files = [file, { ...file, file_extension: null }, { ...file, file_extension: "zip" }];
+    expect((await send("complete-style-guide-crawl", report(files))).status).toBe(200);
+    expect(calls.upsert_style_guide_crawl_files[0].p_rows).toEqual([{ ...file, has_talent_likeness: null }]);
+  });
+
   it("accepts a file in the top folder, with no size and a date too far ahead", async () => {
     const top = {
       ...file,
@@ -133,6 +139,8 @@ describe("style guide crawl", () => {
   it.each<[string, unknown, Json, RegExp]>([
     ["a path outside the folder", [file, { ...file, relative_path: "a/../../x.pdf" }], {}, /inside the crawled folder/],
     ["no path", [{ ...file, relative_path: undefined }], {}, /relative_path/],
+    ["a missing extension", [file, { ...file, file_extension: undefined }], {}, /file_extension/],
+    ["a numeric extension", [file, { ...file, file_extension: 7 }], {}, /file_extension/],
     ["a negative size", [{ ...file, size_bytes: -1 }], {}, /size_bytes/],
     ["a name that is no text", [{ ...file, filename: 7 }], {}, /filename/],
     ["files that are no list", "all", {}, /files/],
