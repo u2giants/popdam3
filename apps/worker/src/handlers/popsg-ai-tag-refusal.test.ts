@@ -28,7 +28,7 @@ beforeEach(() => {
 afterEach(() => { setSharedPopdamKeysForTests(null); setModelPoolForTests(null); setCentralModelsForTests(null); });
 
 /** Tags one file; `respond` answers each request. Returns every request, save and state write. */
-async function tag(respond: (step: string) => unknown, { attempts = 2, models = assigned, saveError }: { attempts?: number; models?: typeof assigned; saveError?: Error } = {}) {
+async function tag(respond: (step: string) => unknown, { attempts = 2, models = assigned, saveError }: { attempts?: number; models?: typeof assigned | null; saveError?: Error } = {}) {
   const asked: string[] = [], saved: string[] = [], writes: Record<string, unknown>[] = [];
   const deps: PopSGTagFileDeps = {
     fetchImageData: async () => ({ base64: "AA==", mimeType: "image/jpeg" }) as never,
@@ -46,7 +46,7 @@ async function tag(respond: (step: string) => unknown, { attempts = 2, models = 
     saveTags: async (_f, _d, model) => { if (saveError) throw saveError; saved.push(model); },
     writeState: async (_id, fields) => { writes.push(fields); },
   };
-  const { outcome } = await tagPopSGFile(file, META, attempts, [], deps, models);
+  const { outcome } = await tagPopSGFile(file, META, attempts, [], deps, models ?? undefined);
   return { outcome, asked, saved, writes };
 }
 const FIRST = `first:${META}`, SECOND = `second:${META}`, OPENROUTER = `openrouter:${TWIN}`, LAST = `openrouter:${BACKUP}`;
@@ -61,6 +61,16 @@ test("a refused file moves to the next step, is answered once and records the mo
     assert.deepEqual(r.saved, [model]);
     assert.deepEqual(r.writes, [], "no attempt is written for a refusal");
   }
+});
+
+test("administrator runs retry the second key with the selected Meta model", async () => {
+  const r = await tag(step => step === FIRST ? billing() : null, { models: null });
+  assert.deepEqual([r.outcome, r.asked, r.saved, r.writes], ["tagged", [FIRST, SECOND], [META], []]);
+});
+
+test("administrator runs stop after both Meta keys refuse without switching models or spending an attempt", async () => {
+  const r = await tag(() => billing(), { models: null });
+  assert.deepEqual([r.outcome, r.asked, r.saved, r.writes], ["refused", [FIRST, SECOND], [], []]);
 });
 
 test("a failure of the OpenRouter step moves the file to the backup", async () => {
