@@ -2,6 +2,46 @@ import { describe, expect, it } from "vitest";
 import { aiModelEndpoint, catalogWarningOf, includeCurrentModel, modelAllowedForTask, modelInPool, modelSelectorPresentation, normalizeAiModelPool, preserveCatalogOnWarning, sameAiModelPool, shouldLoadAiModelCatalog } from "@/lib/ai-model-options";
 import { directGeminiBatchAllowedForServerConsumer, directGeminiBatchSelectionHasKey, safeSecretFingerprint, upsertConfigRowsAtomically, withValidatedCounterparts } from "../../supabase/functions/_shared/direct-batch-model";
 
+describe("Rich PDF Extraction model scope", () => {
+  it.each([
+    "meta-direct/test-model",
+    "  meta-direct/test-model  ",
+    "anthropic/claude-test",
+    "anthropic-direct/claude-test",
+    "claude-test",
+    "  AnThRoPiC-DiReCt/  CLAUDE-test  ",
+    "anthropic/claude-test:batch",
+  ])("allows %j", (model) => {
+    expect(modelAllowedForTask(model, "rich_pdf_extraction")).toBe(true);
+  });
+
+  it.each([
+    "openai/gpt-6-luna",
+    "google/gemini-test",
+    "google-direct/gemini-test:batch",
+    "deepseek/deepseek-v4.1-flash-1017",
+    "z-ai/glm-5.3-flash",
+    "subq-direct/subq-savant-1.4",
+    "openrouter/claude-test",
+    "scaledown/summarize",
+    "anthropic/not-claude",
+    "anthropic-direct/not-claude",
+    "META-DIRECT/test-model",
+    "",
+    "   ",
+    "meta-direct/  ",
+    "meta-direct//test-model",
+    "meta-direct/test model",
+    "anthropic/",
+    "anthropic-direct/  ",
+    "claude-",
+    "anthropic/claude-",
+    "claude-test/extra",
+  ])("rejects %j", (model) => {
+    expect(modelAllowedForTask(model, "rich_pdf_extraction")).toBe(false);
+  });
+});
+
 describe("direct Gemini batch model scope", () => {
   const direct = "google-direct/gemini-3.8-flash:batch";
 
