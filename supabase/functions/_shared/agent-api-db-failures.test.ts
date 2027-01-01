@@ -228,7 +228,7 @@ describe("batch jobs", () => {
   const sentinel = {
     id: "scan-1",
     kind: "AI_SENTINEL_SCAN",
-    payload: { batch_size: 1, total_ai: 5, processed: 0, found: 0, last_id: "a" },
+    payload: { batch: [{ id: "a" }], batch_size: 1, total_ai: 5, processed: 0, found: 0, last_id: "a" },
     status: "taken",
     taken_by: "agent-1",
     tries: 1,
@@ -255,8 +255,9 @@ describe("batch jobs", () => {
   });
 
   it("thumbnail cleanup is not completed by a failed read", async () => {
-    const cleanup = { ...sentinel, kind: "BLANK_THUMB_CLEANUP", payload: { total: 60, processed: 0, cleaned: 0, last_id: "a" } };
     const results = Array.from({ length: 25 }, (_, i) => ({ asset_id: `old-${i}`, file_type: "ai", relative_path: `x/${i}.ai`, is_blank: false }));
+    const batch = results.map(({ asset_id }) => ({ id: asset_id }));
+    const cleanup = { ...sentinel, kind: "BLANK_THUMB_CLEANUP", payload: { batch, total: 60, processed: 0, cleaned: 0, last_id: "a" } };
     const db = database({ agent_requests: [cleanup], assets }).fail("select", "assets");
     expect((await call("complete-blank-thumb-cleanup", { results })).status).toBe(500);
     expect(db.rows("agent_requests")).toEqual([cleanup]);

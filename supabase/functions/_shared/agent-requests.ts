@@ -245,6 +245,15 @@ export async function newest(
 
 type BatchKind = "AI_SENTINEL_SCAN" | "BLANK_THUMB_CLEANUP";
 
+// The bridge reports one result per file, including failed checks. A retry can
+// arrive after the same agent has taken the next batch of this kind.
+export function matchesBatch(request: AgentRequest, results: { asset_id: string }[]): boolean {
+  const batch = request.payload.batch;
+  if (!Array.isArray(batch) || !batch.length || batch.length !== results.length) return false;
+  const remaining = new Set(batch.map((file) => file.id));
+  return results.every(({ asset_id }) => remaining.delete(asset_id));
+}
+
 // Only one batch of a kind can be open. Save its successor before releasing that slot
 // so a failed enqueue (or a lost finish reply) can be recovered on the next check-in.
 export async function finishBatch(

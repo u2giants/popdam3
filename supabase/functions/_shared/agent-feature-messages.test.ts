@@ -327,7 +327,7 @@ describe("clean-up scans", () => {
 
   it("ends an Illustrator scan with what was found", async () => {
     database("bridge", {
-      agent_requests: [held("AI_SENTINEL_SCAN", { payload: { total_ai: 2, batch_size: 50, last_id: "asset-2", found: 0, processed: 0 } })],
+      agent_requests: [held("AI_SENTINEL_SCAN", { payload: { batch: [{ id: "asset-1" }, { id: "asset-2" }], total_ai: 2, batch_size: 50, last_id: "asset-2", found: 0, processed: 0 } })],
     });
     const calls = recorded("bulk_insert_pdf_text_samples");
     const results = [{ ...file, filename: " a.ai", is_sentinel: true }, { ...file, asset_id: "asset-2", filename: "b.ai", is_sentinel: false }];
@@ -341,7 +341,7 @@ describe("clean-up scans", () => {
 
   it("ends a clean-up of blank pictures", async () => {
     database("bridge", {
-      agent_requests: [held("BLANK_THUMB_CLEANUP", { payload: { total: 1, last_id: "asset-1", processed: 0, cleaned: 0 } })],
+      agent_requests: [held("BLANK_THUMB_CLEANUP", { payload: { batch: [{ id: "asset-1" }], total: 1, last_id: "asset-1", processed: 0, cleaned: 0 } })],
       assets: [{ id: "asset-1", thumbnail_url: "https://example.test/a.jpg" }],
       scanner_ai_ignores: [],
     });

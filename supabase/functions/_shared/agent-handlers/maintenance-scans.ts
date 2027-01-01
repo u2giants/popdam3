@@ -2,7 +2,7 @@
  * Clean-up scans: Illustrator files saved without PDF content, and blank previews.
  */
 import type { CompleteAiSentinelScanReply, CompleteBlankThumbCleanupReply, LoadAiIgnoreListReply, MarkAiIgnoredRequest, OkReply } from "../agent-contract.ts";
-import { finishBatch, heldBy } from "../agent-requests.ts";
+import { finishBatch, heldBy, matchesBatch } from "../agent-requests.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { err, json } from "../http.ts";
 import { markAiIgnored } from "../mark-ai-ignored.ts";
@@ -25,6 +25,8 @@ export async function handleCompleteAiSentinelScan(body: Record<string, unknown>
     relative_path: requireExactString(r, "relative_path"),
     is_sentinel: requireBoolean(r, "is_sentinel"),
   }));
+
+  if (!matchesBatch(scan, results)) return json<CompleteAiSentinelScanReply>({ ok: true });
 
   const sentinelFiles = results.filter((r) => r.is_sentinel);
 
@@ -89,6 +91,8 @@ export async function handleCompleteBlankThumbCleanup(body: Record<string, unkno
     relative_path: requireExactString(r, "relative_path"),
     is_blank: requireBoolean(r, "is_blank"),
   }));
+
+  if (!matchesBatch(cleanup, results)) return json<CompleteBlankThumbCleanupReply>({ ok: true });
 
   const blankResults = results.filter((r) => r.is_blank);
 
