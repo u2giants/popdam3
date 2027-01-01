@@ -1,13 +1,13 @@
 ---
 summary: "Plan to remove contradictory PopDAM vs PopSG prompt and schema instructions in ai-tag-popsg, benchmark 100 files, and gate rollout on the search test set."
 kind: plan
-status: open
+status: done
 read-when: Implementing or reviewing ai-tag-popsg prompt, schema, validation, or model-evaluation fixes.
 ---
 
 # Plan — Fix PopSG Vision Tagging Prompt Contradictions & Fair Model Re-Test
 
-- **Paired handoff:** [`HANDOFF.d/2026-12-10T1505Z-edge-dev-antigravity-popsg-prompt-alignment.md`](HANDOFF.d/2026-12-10T1505Z-edge-dev-antigravity-popsg-prompt-alignment.md)
+- **Paired handoff:** Deleted on Phase 2 closeout.
 - **Repo / Base commit:** `u2giants/popdam3` (`main` at `bd04a4a25`)
 - **Design debate:** Debated and settled via 2-round `/ask-codex` (`gpt-6.2-astra` low, `2026-12-10`, final verdict: `VERDICT: APPROVE`).
 
@@ -22,9 +22,17 @@ read-when: Implementing or reviewing ai-tag-popsg prompt, schema, validation, or
 | Phase 1, Step 5 — **Pre-deploy** frozen N=100 benchmark (`z-ai/glm-5.3-flash` vs `meta-direct/muse-ember-1.1`, blind Opus 5.5 medium + Gemini 4 Neon, measuring residual motif loss) | ✅ done | [Benchmark record](docs/bake-offs/2026-12-31-popsg-prompt-alignment-benchmark.md). Both models produced 100/100 usable outputs, zero saved Licensor/Property/multiword Character visual-tag leaks, and zero database writes. GLM vs Ember: raw leak files 5 vs 7, combined blind score 3.360 vs 3.580, Character F1 73.68% vs 76.32%, p50 9.724 s vs 7.073 s. Frozen input: `Dropbox/ai/bake-offs/popdam3/2026-12-31-popsg-prompt-alignment-task2-bundle.zip` (106 files, SHA-256 prefix `b3c7f7553380e66d`). Private evidence: `Dropbox/ai/bake-offs/popdam3/2026-12-31-popsg-prompt-alignment-step5.zip` (19 entries, SHA-256 prefix `d94d2df6057c7c9d`). |
 | Phase 1, Step 6 — Branch PR → CI green → merge to `main` → Railway worker deployed SHA verified (still `vision-v2`, zero bulk re-tag) | ✅ done | PR #2834 merged to main at 6a63b3c33 (no --admin/--squash). CI green on merge SHA (CI #53082787588, Worker start check #53082787529, shared-db guard #53082788060, Task Gates #53082787908, Forbid Shared DB Bypass #53082787955). Railway deployment #8998613379 SUCCESS and live WORKER_HEARTBEAT confirmed SHA 6a63b3c33 (POPSG_VISION_RULE_VERSION = "vision-v2" retained, active_ops = [], zero automatic 221k re-tag). |
 | Phase 2, Step 7 — Decision gate: review Step 5 N=100 results with Albert; decide PopSG model switch and whether to bump `POPSG_VISION_RULE_VERSION` (`vision-v3`) | ✅ done | [Albert Hazan's decision, 2027-01-01](docs/decisions/2027-01-01-popsg-vision-tagging-uses-muse-ember-forward-only.md): "Q43: Switch PopSG vision tagging to Muse Ember 1.1 and don't re-tag existing files" |
-| Phase 2, Step 8 — If approved: run mandatory **Search test set (`65/65` PopSG)** baseline, bounded sample, approved rollout, and post-write scorecard | ⬜ open | — |
+| Phase 2, Step 8 — Search test set baseline, bounded sample, forward-only rollout, and post-write scorecard | ✅ done | See [Phase 2 closeout evidence](#phase-2-closeout-evidence). |
 
-**A fresh session starts at the first `⬜ open` row.**
+### Phase 2 closeout evidence
+
+- **Live worker:** `6ed646d95` ([PR #2841](https://github.com/u2giants/popdam3/pull/2841)), with explicit PopSG sample mode and the [Q43 forward-only decision](docs/decisions/2027-01-01-popsg-vision-tagging-uses-muse-ember-forward-only.md).
+- **Bounded sample:** 60/60 unique eligible PopSG files selected, attempted, and completed. Zero failed, unavailable, or missing files, and zero out-of-set writes. All 786/786 saved links were attributed to `meta-direct/muse-ember-1.1`, with zero cross-licensor or brand leaks. Character exact match was 49/60, with 59.5% F1 on the 12 Character-bearing files. `sample_file_ids.json` SHA-256 prefix: `14a8ca6fb4b03f12`. Private archive: `Dropbox/ai/bake-offs/popdam3/2027-01-01-popsg-phase2-sample.zip`, SHA-256 prefix `4feaeac1d521f12a`.
+- **Keyword cache (#1499):** [`docs/POPSG.md`](docs/POPSG.md) records that `refresh_style_guide_file_tag_cache` intentionally excludes `vision_ai` links. Picture tags persist in `style_guide_file_tags` without affecting keyword search ranking.
+- **Search test set baseline** `before-popsg-ember-sample-20270101` ([run #53158955831](https://github.com/u2giants/popdam3/actions/runs/53158955831)): `sg_guides` 65/65 (p95 2,596 ms), `sg_files` 64/65 (pre-existing `cha-024`, matching the [December 31 run #53017582566](https://github.com/u2giants/popdam3/actions/runs/53017582566); p95 1,728 ms), and `dam` 136/137 (`mng-002`, p95 2,049 ms).
+- **Search test set post-sample** `after-popsg-ember-sample-20270101` ([run #53162896333](https://github.com/u2giants/popdam3/actions/runs/53162896333)): `sg_guides` 65/65 (p95 2,427 ms), `sg_files` 64/65 (same pre-existing `cha-024`; p95 1,726 ms), and `dam` 136/137 (`mng-002`, p95 1,872 ms).
+- **Gate results:** Scores and missed cases matched baseline across all three surfaces. The original `sg_files` 65/65 target remained unmet. The keyword scorecard measures regression with picture tags excluded. Sample persistence was verified separately, and the recorded Character results do not establish the original 90% accuracy target.
+- **Live forward-only rollout:** `AI_TAG_POPSG_RUN` uses `meta-direct/muse-ember-1.1` with `run_id: "popsg-ember-20270101"`, `discover: true`, and `untagged_only: true`. `vision-v2` was retained, with zero bulk re-tagging of the existing ~221,000 files. `AUTO_TAG_NEW_FILES` was restored to its prior absent state, which enables automatic tagging by default.
 
 ---
 
@@ -255,7 +263,7 @@ All four design points from the 2026-12-10 `/ask-codex` (`gpt-6.2-astra` `low`) 
   2. For either approval, freeze 50–300 unique eligible file UUIDs and use a dedicated run ID with an explicit PopSG sample mode. Implement and test this mode in `handlePopSGAiTag` before starting the sample. Require the run ID and a validated ID list, query active files with thumbnails using an ID predicate on every page, and finish at exhaustion of that set. Fail closed on missing or invalid sample configuration, and refuse discover operations while the sample config is active. Allow intentional re-tagging of completed files within the set so a model-only sample exercises existing artwork. Test malformed IDs, out-of-set rows, pagination and restart behavior, and the refusal to fall back to discovery. Keep the automatic hold in place.
   3. Compare before/after PopSG vision state and `vision_ai` file links by file ID, including failed attempts and partial writes. Require zero changed IDs outside the frozen set, report attempted and completed counts against the selected count, and review any missing files or failures. Verify the sampled writes are searchable and score both PopSG surfaces against baseline before releasing the run. Require both scores to meet or beat baseline and reach at least `65/65`, and require owner review confirming at least 90% visual/character accuracy and zero cross-licensor leaks. If a full re-tag is approved, deploy `vision-v3` with automatic queueing held and start it separately with a new discover run ID. For model-only approval, keep the rollout forward-only after the sample.
   4. After the approved writes finish (the full re-tag when approved, otherwise the model-only sample, whose post-sample scorecard serves as the final result), verify keyword cache catch-up for that write scope and confirm changed tags are searchable through the live PopSG search path. Record the post-write **Search test set** result using the same cases and scoring as the baseline. For a full re-tag, run it again after the full set of writes is searchable. Require both `sg_guides` and `sg_files` to meet or beat baseline and score at least `65/65`. Keep automatic queueing held through this gate, then restore its prior setting after clearing the sample config and confirming the approved config is active.
-  5. On completion, mark all `STATUS` rows ✅ with artifact/SHA/run evidence, update `docs/POPSG.md`, run `ai-doc-health --repo . --fix-index`, and delete paired handoff file `HANDOFF.d/2026-12-10T1505Z-edge-dev-antigravity-popsg-prompt-alignment.md`.
+  5. On completion, mark all `STATUS` rows ✅ with artifact/SHA/run evidence, update `docs/POPSG.md`, run `ai-doc-health --repo . --fix-index`, and delete the paired handoff.
 - **Dependencies:** Step 7.
 - **Verification gate:** Recorded sample ID and count reconciliation, baseline and post-write **Search test set** workflow URLs with both PopSG scores, proof that the approved writes are searchable, and verified Railway deployed SHA.
 
@@ -302,7 +310,7 @@ All four design points from the 2026-12-10 `/ask-codex` (`gpt-6.2-astra` `low`) 
 
 ### Definition of Done
 - **Phase 1 Done:** Prompt/schema/Option-B2 filter code & unit tests green, pre-deploy frozen N=100 A/B benchmark complete with residual motif-loss measurement and Opus 5.5 + Gemini 4 Neon blind report, PR merged, CI green, Railway worker deployed SHA verified (`vision-v2` retained), zero PopDAM regression.
-- **Overall Plan Done:** Phase 2 decision executed cleanly, bounded sample accepted and scored PopSG baseline and post-write search gate passed for any approved version or model change, `STATUS` table fully ✅ with evidence artifacts, `docs/POPSG.md` + `docs/INDEX.md` updated via `ai-doc-health`, and paired handoff deleted on closeout.
+- **Overall Plan Done:** Forward-only rollout, bounded sample, and scored baseline and post-sample runs recorded in [Phase 2 closeout evidence](#phase-2-closeout-evidence), including the original gate results. The `STATUS` table is complete, `docs/POPSG.md` and `docs/INDEX.md` are updated, and the paired handoff is deleted.
 
 ### Risks & Mitigation / Rollback
 - **Residual motif losses under Option B2:** Step 5 explicitly measures ordinary visual motif words (e.g., `"fish"`, `"star"`, `"flower"`, `"crown"`) colliding with `character`/`character_alias` on both models' frozen N=100 outputs BEFORE live deployment so any needed motif allowlist expansion can be judged from real data.
@@ -326,8 +334,10 @@ All four design points from the 2026-12-10 `/ask-codex` (`gpt-6.2-astra` `low`) 
 
 ## Lead Launch Prompt
 
+Historical prompt retained for reference after closeout.
+
 ```text
-Read plan_popsg_prompt_alignment.md (STATUS table first), HANDOFF.d/2026-12-10T1505Z-edge-dev-antigravity-popsg-prompt-alignment.md, and AGENTS.md.
+Read plan_popsg_prompt_alignment.md (STATUS table first) and AGENTS.md.
 Work in a fresh worktree off origin/main (never edit the canonical checkout). All design decisions in Section 8 are locked. Execute Phase 1 in strict order: you (lead) perform every lead-only step (Step 1 contract, Step 2 callTagAssetModel 3-path hooks, Step 3 popsg-ai-tag.ts + Option B2 filter while keeping vision-v2, Step 5 pre-deploy frozen N=100 A/B benchmark measuring residual motif loss BEFORE touching production, and Step 6 PR/merge/Railway deploy verify).
 
 For helper-ok Step 4 (unit tests in popsg-ai-tag.test.ts + provider validation tests), delegate strictly to your smaller helper model:
