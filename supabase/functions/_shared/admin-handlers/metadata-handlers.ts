@@ -2,6 +2,7 @@
  * Extracted admin-api handlers for metadata reprocessing.
  */
 
+import { RequestError } from "../request-error.ts";
 import { err, json } from "../http.ts";
 import { type Database, type TypedClient, typedServiceClient as serviceClient } from "../typed-client.ts";
 import { divisionName, type ParsedSku, parseSku } from "../sku-parser.ts";
@@ -37,10 +38,10 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: Ty
 }): Promise<Record<string, unknown>> {
   const after = typeof body.after_id === "string" && UUID_RE.test(body.after_id) ? body.after_id : null;
   if (body.after_id !== undefined && body.after_id !== null && body.after_id !== 0 && !after) {
-    throw new Error("after_id must be a UUID");
+    throw new RequestError("after_id must be a UUID");
   }
   const createdAfter = typeof body.created_after === "string" ? body.created_after : null;
-  if (createdAfter && Number.isNaN(Date.parse(createdAfter))) throw new Error("created_after must be a date");
+  if (createdAfter && Number.isNaN(Date.parse(createdAfter))) throw new RequestError("created_after must be a date");
   const requested = typeof body.batch_size === "number" ? Math.floor(body.batch_size) : 200;
   const batchSize = Math.max(1, Math.min(requested, 200));
 
@@ -144,7 +145,7 @@ const UNLED_GROUPS = `SELECT g.id, g.sku, g.division_code, g.licensor_id, g.prop
           AND coalesce(starts_with(upper(nullif(a.sku, '')), upper(g.sku)) OR starts_with(upper(g.sku), upper(nullif(a.sku, ''))), true))`;
 
 export function followColdLionSql(after: string | null, table: "assets" | "style_groups" = "assets", division = false): string {
-  if (after !== null && !UUID_RE.test(after)) throw new Error("after_id must be a UUID");
+  if (after !== null && !UUID_RE.test(after)) throw new RequestError("after_id must be a UUID");
   // The rebuild also takes licensing from unnumbered files. Correct existing
   // values through their group, without giving those files an item or division.
   const files = `SELECT a.id, coalesce(nullif(a.sku, ''), sg.sku) AS sku, a.sku AS file_sku,

@@ -2,7 +2,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { FailingDb } from "./failing-db-harness.ts";
 
 // The actions written in admin-api/index.ts itself, with a database that can fail (#2054).
-const state = vi.hoisted(() => ({ db: null as unknown as FailingDb, handler: null as unknown as (request: Request) => Promise<Response>, emailOk: true }));
+const state = vi.hoisted(() => ({
+  db: null as unknown as FailingDb,
+  handler: null as unknown as (request: Request) => Promise<Response>,
+  emailOk: true,
+  signInFault: "",
+}));
 vi.mock("./http-server.ts", () => ({ serve: (handler: typeof state.handler) => (state.handler = handler) }));
 vi.mock("./service-client.ts", () => ({ serviceClient: () => state.db.client }));
 vi.mock("./supabase-js.ts", () => ({ createClient: () => state.db.client }));
@@ -12,7 +17,7 @@ vi.mock(
 );
 vi.mock("./admin-auth.ts", () => ({
   authenticateUser: () => Promise.resolve({ ok: true, userId: "user-1", via: "jwt" }),
-  requireAdmin: () => Promise.resolve({ ok: true, userId: "user-1", via: "jwt" }),
+  requireAdmin: () => state.signInFault ? Promise.reject(new Error(state.signInFault)) : Promise.resolve({ ok: true, userId: "user-1", via: "jwt" }),
 }));
 vi.mock("./invite-revocation.ts", () => ({ findAccountIdsByEmail: () => Promise.resolve([]), revokeInvitation: vi.fn() }));
 
@@ -39,9 +44,17 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   state.emailOk = true;
+  state.signInFault = "";
   for (const method of ["log", "warn", "error"] as const) vi.spyOn(console, method).mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
+
+it("does not show a fault of the sign-in check, because the caller is not yet known", async () => {
+  state.signInFault = "internal detail";
+  const answer = await call("list-agents");
+  expect(answer.status).toBe(500);
+  expect(answer.body.error).toMatch(/^Something went wrong\. Please try again\. Reference: /);
+});
 
 describe("admin sentinel actions report failed writes", () => {
   const tables = () => ({

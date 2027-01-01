@@ -60,10 +60,10 @@ function recorded(...names: string[]): Record<string, Json[]> {
   return calls;
 }
 
-async function expectRefused(action: string, body: Json, reason: RegExp) {
+async function expectRefused(action: string, body: Json, reason: RegExp, status = 400) {
   const before = structuredClone(state.db.tables);
   const answer = await send(action, body);
-  expect(answer.status).toBeGreaterThanOrEqual(400);
+  expect(answer.status).toBe(status);
   expect(answer.body).toEqual({ ok: false, error: expect.stringMatching(reason) });
   expect({ ...state.db.tables, agent_registrations: [] }).toEqual({ ...before, agent_registrations: [] });
 }
@@ -693,6 +693,6 @@ describe("factory approval forms", () => {
     state.db.rpcs.claim_factory_approval_form_ocr = () => [];
     expect(await send("claim-factory-approval-forms", { limit: 5 })).toEqual({ status: 200, body: { ok: true, forms: [] } });
     database("bridge");
-    await expectRefused("claim-factory-approval-forms", { limit: 5 }, /Windows render agent only/);
+    await expectRefused("claim-factory-approval-forms", { limit: 5 }, /Windows render agent only/, 403);
   });
 });

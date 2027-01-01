@@ -157,7 +157,7 @@ describe("SQL dump restore never cascades into shared tables (#1134)", () => {
     expect(check).toContain("RAISE EXCEPTION");
     expect(check).toContain("a''\\u0024\\u0024");
     expect(check).not.toMatch(/INSERT|UPDATE|DELETE|ignored/i);
-    expect(src).toContain('else if (target.startsWith("core.")) {\n      lines.push(verifyCoreRowsSQL(target, rows));');
+    expect(src).toContain('else if (target.startsWith("core.")) {\n    lines.push(verifyCoreRowsSQL(target, rows));');
     expect(insertRowSQL("public.assets", { id: "x" })).toMatch(/jsonb\);$/);
   });
 

@@ -186,7 +186,7 @@ describe("DAM search embedding availability", () => {
   it("reports search and retry durations separately from the variant count", async () => {
     state.productCode = true;
     state.rpc.mockResolvedValueOnce({ error: { message: "retry" } });
-    const log = vi.spyOn(console, "log");
+    const log = vi.spyOn(console, "info");
     const response = await post({ action: "search", query: "TEST123" });
     expect(response.status).toBe(200);
     const timing = response.headers.get("Server-Timing")!;
@@ -200,7 +200,7 @@ describe("DAM search embedding availability", () => {
     state.productCode = true;
     const failure = new Error("connection lost");
     state.rpc.mockRejectedValueOnce(failure);
-    const log = vi.spyOn(console, "log");
+    const log = vi.spyOn(console, "info");
     const response = await search("TEST123");
     expect(response.status).toBe(500);
     expect((await response.json()).error).toMatch(/^Something went wrong\. .*Reference: /);
@@ -775,7 +775,10 @@ describe("DAM search embedding availability", () => {
     const mode = (value: string) => {
       state.config.push({ key: "SEARCH_TEXT_LEG_MODE", value }, { key: "SEARCH_TEXT_EMBEDDING_MODEL", value: MODEL });
     };
-    const MISSING_LINE = "text-meaning vector missing for a required variant; failing the search";
+    const MISSING_LINE = "Text-meaning vector missing for a required variant; failing the search";
+    // The logger writes one JSON line per call: find the missing-vector line and read its fields.
+    const missingLine = (spy: { mock: { calls: unknown[][] } }) =>
+      JSON.parse(String(spy.mock.calls.map((c) => c[0]).find((line) => String(line).includes(MISSING_LINE))));
     afterEach(() => vi.restoreAllMocks());
 
     it("mode off sends no text vector", async () => {
@@ -817,7 +820,7 @@ describe("DAM search embedding availability", () => {
       const error = vi.spyOn(console, "error");
       expect((await search("textleg timeout phrase")).status).toBe(503);
       expect(searchCalls()).toHaveLength(0);
-      expect(error).toHaveBeenCalledWith(`${MISSING_LINE} (reason=timeout, took_ms=3012)`);
+      expect(missingLine(error)).toMatchObject({ level: "error", msg: MISSING_LINE, reason: "timeout", took_ms: 3012 });
       expect(JSON.stringify(error.mock.calls)).not.toContain("textleg timeout phrase");
     });
 
@@ -827,7 +830,7 @@ describe("DAM search embedding availability", () => {
       const error = vi.spyOn(console, "error");
       expect((await search("textleg failed phrase")).status).toBe(503);
       expect(searchCalls()).toHaveLength(0);
-      expect(error).toHaveBeenCalledWith(`${MISSING_LINE} (reason=failed, took_ms=41)`);
+      expect(missingLine(error)).toMatchObject({ level: "error", msg: MISSING_LINE, reason: "failed", took_ms: 41 });
       expect(JSON.stringify(error.mock.calls)).not.toContain("textleg failed phrase");
     });
 
@@ -837,7 +840,7 @@ describe("DAM search embedding availability", () => {
       const error = vi.spyOn(console, "error");
       expect((await search("textleg untagged phrase")).status).toBe(503);
       expect(searchCalls()).toHaveLength(0);
-      expect(error).toHaveBeenCalledWith(`${MISSING_LINE} (reason=unknown, took_ms=unknown)`);
+      expect(missingLine(error)).toMatchObject({ level: "error", msg: MISSING_LINE, reason: "unknown", took_ms: "unknown" });
       expect(JSON.stringify(error.mock.calls)).not.toContain("textleg untagged phrase");
     });
 
@@ -847,7 +850,7 @@ describe("DAM search embedding availability", () => {
       const error = vi.spyOn(console, "error");
       expect((await search("textleg unknown phrase")).status).toBe(503);
       expect(searchCalls()).toHaveLength(0);
-      expect(error).toHaveBeenCalledWith(`${MISSING_LINE} (reason=unknown, took_ms=7)`);
+      expect(missingLine(error)).toMatchObject({ level: "error", msg: MISSING_LINE, reason: "unknown", took_ms: 7 });
       expect(JSON.stringify(error.mock.calls)).not.toContain("<script>");
       expect(JSON.stringify(error.mock.calls)).not.toContain("textleg unknown phrase");
     });

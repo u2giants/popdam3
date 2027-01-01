@@ -17,6 +17,8 @@
  * toolchain, so this file's type gate is the deploy workflow.
  */
 
+import { logger } from "./logger.ts";
+import { requiredEnv } from "./env.ts";
 import { createClient, isAuthRetryableFetchError } from "./supabase-js.ts";
 import type { Database } from "./typed-client.ts";
 import { serviceClient } from "./service-client.ts";
@@ -106,7 +108,7 @@ export async function authenticateUser(
     }
     if (opts.allowVerifiedLegacyServiceRole && claimsServiceRole(token)) {
       const verifier = createClient<Database>(
-        Deno.env.get("SUPABASE_URL")!,
+        requiredEnv("SUPABASE_URL"),
         token,
         { global: { headers: { Authorization: `Bearer ${token}` } } },
       );
@@ -117,8 +119,8 @@ export async function authenticateUser(
 
   let httpStatus: number | undefined;
   const anonClient = createClient<Database>(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
+    requiredEnv("SUPABASE_URL"),
+    requiredEnv("SUPABASE_ANON_KEY"),
     {
       global: {
         headers: { Authorization: `Bearer ${token}` },
@@ -136,23 +138,23 @@ export async function authenticateUser(
     const { data: { user }, error: userError } = await anonClient.auth.getUser(token);
     if (userError || !user?.id) {
       if (opts.allowClaimsFallback && isAuthServiceUnavailable(userError, httpStatus)) {
-        console.warn("Sign-in service unavailable, checking the token itself. Status:", httpStatus ?? "no reply");
+        logger.warn("Sign-in service unavailable, checking the token itself", { http_status: httpStatus ?? "no reply" });
         const { data, error: claimsError } = await anonClient.auth.getClaims(token);
         if (!claimsError && data?.claims?.sub) {
           sub = data.claims.sub as string;
         }
       }
       if (!sub) {
-        console.error("Auth failed — getUser status:", httpStatus ?? "no reply", userError);
+        logger.error("Token rejected by the user lookup", { error: userError, http_status: httpStatus ?? "no reply" });
         return { ok: false, status: 401, reason: "invalid_token" };
       }
     } else {
       sub = user.id;
     }
-    console.log("Authenticated userId:", sub);
+    logger.info("Authenticated user", { user_id: sub });
     return { ok: true, userId: sub, via: "jwt" };
   } catch (e) {
-    console.error("Token validation error:", e);
+    logger.error("Token validation failed", { error: e });
     return { ok: false, status: 401, reason: "invalid_token" };
   }
 }
@@ -195,14 +197,7 @@ export async function requireAdmin(
   }
 
   const isAdmin = rolesGrantAdmin(rows);
-  console.log(
-    "Role check for userId:",
-    userId,
-    "result:",
-    JSON.stringify(rows),
-    "error:",
-    roleError,
-  );
+  logger.info("Admin role checked", { user_id: userId, is_admin: isAdmin, error: roleError ?? undefined });
 
   if (!isAdmin) return { ok: false, status: 403, reason: "not_admin" };
   return auth;

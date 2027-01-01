@@ -1,3 +1,5 @@
+import { readJsonObject } from "../_shared/request-error.ts";
+import { setRequestAction } from "../_shared/request-context.ts";
 import {
   handleClaimTiffJob,
   handleClaimTiffReinspect,
@@ -96,156 +98,143 @@ corsServe(async (req: Request) => {
   const pathSegments = url.pathname.split("/").filter(Boolean);
   const route = pathSegments[pathSegments.length - 1] || "";
 
-  let body: Record<string, unknown>;
-  try {
-    body = await req.json();
-  } catch {
-    return err("Invalid JSON body");
+  const body: Record<string, unknown> = await readJsonObject(req);
+  const action = (body.action as string) || route;
+  setRequestAction(action);
+
+  // Register requires the agent's current x-agent-key (checked inside, #210)
+  if (action === "register") {
+    return await handleRegister(body, () => authenticateAgent(req, body, "register"));
   }
 
-  const action = (body.action as string) || route;
+  // Pairing has no x-agent-key yet: the one-time code is the proof
+  if (action === "pair") {
+    return await handlePair(body);
+  }
 
-  try {
-    // Register requires the agent's current x-agent-key (checked inside, #210)
-    if (action === "register") {
-      return await handleRegister(body, () => authenticateAgent(req, body, "register"));
+  // get-latest-build is read-only (returns public GitHub release URLs) — no auth needed.
+  // Keeping it unauthenticated ensures OTA updates work even during transient DB auth failures.
+  if (action === "get-latest-build") {
+    return await handleGetLatestBuild(body, "");
+  }
+
+  // All other routes require agent authentication
+  const authResult = await authenticateAgent(req, body, action);
+  if (authResult instanceof Response) return authResult;
+  const { agentId, agentType, agentName } = authResult;
+
+  switch (action) {
+    case "heartbeat":
+      return await handleHeartbeat(body, agentId, agentType, agentName);
+    case "report-update-status":
+      return await handleReportUpdateStatus(body, agentId, agentType);
+    case "ingest":
+      return await handleIngest(body, agentId);
+    case "retire-stale-asset":
+      return await handleRetireStaleAsset(body);
+    case "update-asset":
+      return await handleUpdateAsset(body);
+    case "scan-progress":
+      return await handleScanProgress(body, agentId);
+    case "queue-render":
+      return await handleQueueRender(body);
+    case "claim-render":
+      return await handleClaimRender(body, agentId);
+    case "complete-render":
+      return await handleCompleteRender(body);
+    case "report-path-test":
+      return await handleReportPathTest(body, agentId);
+    case "report-dir-browse":
+      return await handleReportDirBrowse(body, agentId);
+    case "report-snapshot-versions":
+    case "report-snapshot-restore": {
+      const r = await reportSnapshot(serviceClient(), agentId, body);
+      return json(r.body, r.status);
     }
-
-    // Pairing has no x-agent-key yet: the one-time code is the proof
-    if (action === "pair") {
-      return await handlePair(body);
+    case "list-live-asset-paths":
+      return await handleListLiveAssetPaths(body);
+    case "retire-missing-assets":
+      return await handleRetireMissingAssets(body);
+    case "check-changed":
+      return await handleCheckChanged(body);
+    case "clear-checkpoint":
+      return await handleClearCheckpoint();
+    // get-latest-build handled above (before auth)
+    case "claim-tiff-scan":
+      return await handleClaimTiffScan(body, agentId);
+    case "report-tiff-scan":
+      return await handleReportTiffScan(body, agentId);
+    case "claim-tiff-job":
+      return await handleClaimTiffJob(body, agentId, agentType);
+    case "claim-tiff-reinspect":
+      return await handleClaimTiffReinspect(body, agentId);
+    case "complete-tiff-job":
+      return await handleCompleteTiffJob(body);
+    case "complete-tiff-reinspect":
+      return await handleCompleteTiffReinspect(body);
+    case "claim-sibling-scan":
+      return await handleClaimSiblingScan(agentId);
+    case "complete-sibling-scan":
+      return await handleCompleteSiblingScan(body, agentId);
+    case "claim-hygiene-scan":
+      return await handleClaimHygieneScan(agentId);
+    case "report-hygiene-findings":
+      return await handleReportHygieneFindings(body, agentId);
+    case "claim-style-guide-crawl":
+      return await handleClaimStyleGuideCrawl(agentId);
+    case "complete-style-guide-crawl":
+      return await handleCompleteStyleGuideCrawl(body, agentId);
+    case "claim-sg-render":
+      return await handleClaimSgRender(body, agentId);
+    case "complete-sg-render":
+      return await handleCompleteSgRender(body);
+    case "claim-style-guide-pdf-text":
+      return await handleClaimStyleGuidePdfText(agentId, agentType, body.inside_pages === true);
+    case "transcribe-style-guide-pdf-page":
+      return await handleTranscribeStyleGuidePdfPage(body, agentId, agentType);
+    case "transcribe-pdf-page":
+      return await handleTranscribePdfPage(body, agentId);
+    case "complete-style-guide-pdf-text":
+      return await handleCompleteStyleGuidePdfText(body);
+    case "claim-factory-approval-forms":
+      return await handleClaimFactoryApprovalForms(body, agentId, agentType, { serviceClient, json, err });
+    case "complete-factory-approval-form":
+      return await handleCompleteFactoryApprovalForm(body, agentId, agentType, { serviceClient, json, err });
+    case "claim-pdf-backfill-batch":
+      return await handleClaimPdfBackfillBatch(agentId, agentType);
+    case "complete-pdf-backfill-batch":
+      return await handleCompletePdfBackfillBatch(body);
+    case "pdf-backfill-progress":
+      return await handlePdfBackfillProgress(body);
+    case "complete-pdf-text-sample":
+      return await handleCompletePdfTextSample(body, agentId);
+    case "pdf-text-sample-progress":
+      return await handlePdfTextSampleProgress(body, agentId);
+    case "get-compat-audit-batch":
+      return await handleGetCompatAuditBatch(body, agentId);
+    case "clear-compat-thumbnails":
+      return await handleClearCompatThumbnails(body);
+    case "complete-compat-audit":
+      return await handleCompleteCompatAudit(body, agentId);
+    case "update-compat-audit-preview":
+      return await handleUpdateCompatAuditPreview(body, agentId);
+    case "complete-compat-audit-preview":
+      return await handleCompleteCompatAuditPreview(body, agentId);
+    case "load-ai-ignore-list":
+      return await handleLoadAiIgnoreList();
+    case "mark-ai-ignored":
+      return await handleMarkAiIgnored(body);
+    case "complete-ai-sentinel-scan": {
+      return await handleCompleteAiSentinelScan(body, agentId);
     }
-
-    // get-latest-build is read-only (returns public GitHub release URLs) — no auth needed.
-    // Keeping it unauthenticated ensures OTA updates work even during transient DB auth failures.
-    if (action === "get-latest-build") {
-      return await handleGetLatestBuild(body, "");
-    }
-
-    // All other routes require agent authentication
-    const authResult = await authenticateAgent(req, body, action);
-    if (authResult instanceof Response) return authResult;
-    const { agentId, agentType, agentName } = authResult;
-
-    switch (action) {
-      case "heartbeat":
-        return await handleHeartbeat(body, agentId, agentType, agentName);
-      case "report-update-status":
-        return await handleReportUpdateStatus(body, agentId, agentType);
-      case "ingest":
-        return await handleIngest(body, agentId);
-      case "retire-stale-asset":
-        return await handleRetireStaleAsset(body);
-      case "update-asset":
-        return await handleUpdateAsset(body);
-      case "scan-progress":
-        return await handleScanProgress(body, agentId);
-      case "queue-render":
-        return await handleQueueRender(body);
-      case "claim-render":
-        return await handleClaimRender(body, agentId);
-      case "complete-render":
-        return await handleCompleteRender(body);
-      case "report-path-test":
-        return await handleReportPathTest(body, agentId);
-      case "report-dir-browse":
-        return await handleReportDirBrowse(body, agentId);
-      case "report-snapshot-versions":
-      case "report-snapshot-restore": {
-        const r = await reportSnapshot(serviceClient(), agentId, body);
-        return json(r.body, r.status);
-      }
-      case "list-live-asset-paths":
-        return await handleListLiveAssetPaths(body);
-      case "retire-missing-assets":
-        return await handleRetireMissingAssets(body);
-      case "check-changed":
-        return await handleCheckChanged(body);
-      case "clear-checkpoint":
-        return await handleClearCheckpoint();
-      // get-latest-build handled above (before auth)
-      case "claim-tiff-scan":
-        return await handleClaimTiffScan(body, agentId);
-      case "report-tiff-scan":
-        return await handleReportTiffScan(body, agentId);
-      case "claim-tiff-job":
-        return await handleClaimTiffJob(body, agentId, agentType);
-      case "claim-tiff-reinspect":
-        return await handleClaimTiffReinspect(body, agentId);
-      case "complete-tiff-job":
-        return await handleCompleteTiffJob(body);
-      case "complete-tiff-reinspect":
-        return await handleCompleteTiffReinspect(body);
-      case "claim-sibling-scan":
-        return await handleClaimSiblingScan(agentId);
-      case "complete-sibling-scan":
-        return await handleCompleteSiblingScan(body, agentId);
-      case "claim-hygiene-scan":
-        return await handleClaimHygieneScan(agentId);
-      case "report-hygiene-findings":
-        return await handleReportHygieneFindings(body, agentId);
-      case "claim-style-guide-crawl":
-        return await handleClaimStyleGuideCrawl(agentId);
-      case "complete-style-guide-crawl":
-        return await handleCompleteStyleGuideCrawl(body, agentId);
-      case "claim-sg-render":
-        return await handleClaimSgRender(body, agentId);
-      case "complete-sg-render":
-        return await handleCompleteSgRender(body);
-      case "claim-style-guide-pdf-text":
-        return await handleClaimStyleGuidePdfText(agentId, agentType, body.inside_pages === true);
-      case "transcribe-style-guide-pdf-page":
-        return await handleTranscribeStyleGuidePdfPage(body, agentId, agentType);
-      case "transcribe-pdf-page":
-        return await handleTranscribePdfPage(body, agentId);
-      case "complete-style-guide-pdf-text":
-        return await handleCompleteStyleGuidePdfText(body);
-      case "claim-factory-approval-forms":
-        return await handleClaimFactoryApprovalForms(body, agentId, agentType, { serviceClient, json, err });
-      case "complete-factory-approval-form":
-        return await handleCompleteFactoryApprovalForm(body, agentId, agentType, { serviceClient, json, err });
-      case "claim-pdf-backfill-batch":
-        return await handleClaimPdfBackfillBatch(agentId, agentType);
-      case "complete-pdf-backfill-batch":
-        return await handleCompletePdfBackfillBatch(body);
-      case "pdf-backfill-progress":
-        return await handlePdfBackfillProgress(body);
-      case "complete-pdf-text-sample":
-        return await handleCompletePdfTextSample(body, agentId);
-      case "pdf-text-sample-progress":
-        return await handlePdfTextSampleProgress(body, agentId);
-      case "get-compat-audit-batch":
-        return await handleGetCompatAuditBatch(body, agentId);
-      case "clear-compat-thumbnails":
-        return await handleClearCompatThumbnails(body);
-      case "complete-compat-audit":
-        return await handleCompleteCompatAudit(body, agentId);
-      case "update-compat-audit-preview":
-        return await handleUpdateCompatAuditPreview(body, agentId);
-      case "complete-compat-audit-preview":
-        return await handleCompleteCompatAuditPreview(body, agentId);
-      case "load-ai-ignore-list":
-        return await handleLoadAiIgnoreList();
-      case "mark-ai-ignored":
-        return await handleMarkAiIgnored(body);
-      case "complete-ai-sentinel-scan": {
-        return await handleCompleteAiSentinelScan(body, agentId);
-      }
-      case "complete-blank-thumb-cleanup":
-        return await handleCompleteBlankThumbCleanup(body, agentId);
-      case "claim-checkin-verifications":
-        return await handleClaimCheckinVerifications(body);
-      case "report-checkin-verification":
-        return await handleReportCheckinVerification(body);
-      default:
-        console.warn(`[agent-api] refused unknown action ${JSON.stringify(String(action).slice(0, 64))} from agent ${agentId}`);
-        return err(`Unknown action: ${action}`, 404);
-    }
-  } catch (e) {
-    console.error("agent-api error:", e);
-    return err(
-      e instanceof Error ? e.message : "Internal server error",
-      500,
-    );
+    case "complete-blank-thumb-cleanup":
+      return await handleCompleteBlankThumbCleanup(body, agentId);
+    case "claim-checkin-verifications":
+      return await handleClaimCheckinVerifications(body);
+    case "report-checkin-verification":
+      return await handleReportCheckinVerification(body);
+    default:
+      console.warn(`[agent-api] refused unknown action ${JSON.stringify(String(action).slice(0, 64))} from agent ${agentId}`);
+      return err(`Unknown action: ${action}`, 404);
   }
 });

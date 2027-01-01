@@ -1,3 +1,4 @@
+import { RequestError } from "../request-error.ts";
 /**
  * Style guides (PopSG): the crawl, the previews and the PDF text.
  */
@@ -140,7 +141,7 @@ type CrawledFile = Required<Omit<StyleGuideFile, "thumbnail_url" | "thumbnail_er
 
 function checkedGuideFile(f: Record<string, unknown>): CrawledFile {
   const relativePath = requireCanonicalRelativePath(f, "relative_path");
-  if (hasParentSegment(relativePath)) throw new Error("relative_path must stay inside the crawled folder");
+  if (hasParentSegment(relativePath)) throw new RequestError("relative_path must stay inside the crawled folder");
   const reportedModifiedAt = optionalString(f, "modified_at");
   const modifiedAt = Date.parse(reportedModifiedAt ?? "") <= Date.now() + MAX_FUTURE_FILE_DATE_MS ? reportedModifiedAt : null;
   if (reportedModifiedAt && !modifiedAt) {
@@ -688,9 +689,9 @@ type GuideTextResult = CompleteStyleGuidePdfTextRequest["results"][number];
 
 function checkedGuideText(result: Record<string, unknown>): Required<GuideTextResult> {
   const status = (["extracted", "failed", "skipped"] as const).find((known) => known === result.status);
-  if (!status) throw new Error("status must be extracted, failed, or skipped");
+  if (!status) throw new RequestError("status must be extracted, failed, or skipped");
   const terminalReason = optionalString(result, "terminal_reason");
-  if (status !== "extracted" && !terminalReason) throw new Error("terminal_reason is required for failed or skipped results");
+  if (status !== "extracted" && !terminalReason) throw new RequestError("terminal_reason is required for failed or skipped results");
   return {
     style_guide_file_id: requireString(result, "style_guide_file_id"),
     content_identity: requireString(result, "content_identity"),

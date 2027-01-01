@@ -6,6 +6,7 @@
  * (generated strictly for `public,graphql_public,core,api`) does not need to expose `app`.
  */
 
+import { requiredEnv } from "./env.ts";
 import { createClient } from "./supabase-js.ts";
 
 export type LegacyAppName = "popdam" | "styleguides";
@@ -122,16 +123,16 @@ const SHARED_APP_VALUES: readonly SharedAppName[] = ["dam", "sg"];
 
 export function appSchemaClient() {
   return createClient<AppSchemaDatabase>(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    requiredEnv("SUPABASE_URL"),
+    requiredEnv("SUPABASE_SERVICE_ROLE_KEY"),
     { auth: { autoRefreshToken: false, persistSession: false } },
   );
 }
 
 export function callerAppSchemaClient(bearerToken: string) {
   return createClient<AppSchemaDatabase>(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
+    requiredEnv("SUPABASE_URL"),
+    requiredEnv("SUPABASE_ANON_KEY"),
     {
       auth: { autoRefreshToken: false, persistSession: false },
       global: { headers: { Authorization: `Bearer ${bearerToken}` } },

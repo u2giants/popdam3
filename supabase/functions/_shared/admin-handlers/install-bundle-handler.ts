@@ -2,6 +2,7 @@
  * Extracted admin-api handler for generating agent install bundles (Bridge + Windows).
  */
 
+import { requiredEnv } from "../env.ts";
 import { corsHeaders, err, json } from "../http.ts";
 import { typedServiceClient as serviceClient } from "../typed-client.ts";
 import { optionalString, requireString } from "../validators.ts";
@@ -49,7 +50,7 @@ export async function handleGenerateInstallBundle(
   });
   if (pairErr) return err(pairErr.message, 500);
 
-  const serverUrl = Deno.env.get("SUPABASE_URL")!;
+  const serverUrl = requiredEnv("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
   const zip = new JSZip();
 

@@ -14,6 +14,7 @@
 
 import { serve } from "./http-server.ts";
 import { logger } from "./logger.ts";
+import { ReadableFault, RequestError } from "./request-error.ts";
 import { newRequestContext, requestContext, runWithRequestContext } from "./request-context.ts";
 import { sandboxOrigin } from "./sandbox-origin.ts";
 
@@ -79,8 +80,9 @@ export function err(message: string, status = 400): Response {
 }
 
 /** The answer when a function fails without giving one itself. The fault goes to the log only. */
-function faultResponse(requestId: string): Response {
-  return err(`Something went wrong. Please try again. Reference: ${requestId}`, 500);
+function faultResponse(error: unknown, requestId: string): Response {
+  const message = error instanceof ReadableFault ? error.message : "Something went wrong. Please try again.";
+  return err(`${message} Reference: ${requestId}`, 500);
 }
 
 /**
@@ -94,7 +96,8 @@ function faultResponse(requestId: string): Response {
  *
  * Every request gets an id, sent back as X-Request-Id and written in every
  * logger.ts line (#2191). A handler that throws answers a readable 500 with
- * that id; without this the browser would see only a failed connection.
+ * that id; without this the browser would see only a failed connection. A
+ * RequestError answers its own status and message.
  */
 export function corsServe(handler: (req: Request) => Promise<Response>): void {
   serve((req: Request) => {
@@ -115,8 +118,13 @@ export function corsServe(handler: (req: Request) => Promise<Response>): void {
         response = await handler(req);
         if (response.status >= 500) logger.error("request answered with a fault", { status: response.status, reason: context.failure });
       } catch (error) {
-        logger.error("request failed", { status: 500, error });
-        response = faultResponse(context.requestId);
+        if (error instanceof RequestError) {
+          logger.warn("request refused", { status: error.status, reason: error.message });
+          response = err(error.message, error.status);
+        } else {
+          logger.error("request failed", { status: 500, error });
+          response = faultResponse(error, context.requestId);
+        }
       }
 
       const headers = new Headers(response.headers);
