@@ -72,6 +72,15 @@ export function sameAiModelPool(left: unknown, right: unknown): boolean {
 
 export function modelAllowedForTask(modelId: string, taskKey: string, fallback = false): boolean {
   const normalizedModelId = modelId.trim();
+  if (taskKey === "rich_pdf_extraction") {
+    // Match the provider forms in richPdfModelFromSetting without offering
+    // blank defaults or incomplete model IDs as choices.
+    if (normalizedModelId.startsWith("meta-direct/")) {
+      return /^meta-direct\/[^/\s]+$/.test(normalizedModelId);
+    }
+    const bare = normalizedModelId.replace(/^(?:anthropic-direct|anthropic)\//i, "").trim();
+    return /^claude-[^/\s]+$/i.test(bare);
+  }
   // ScaleDown `summarize` reaches the PDF page reader; other ScaleDown task
   // models (`classify`, `compress`, `extract`) do not accept page images.
   if (normalizedModelId.startsWith("scaledown/")) {
