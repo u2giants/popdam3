@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2201 plan, performance review rank 5 of 17. Remove finished one-picture jobs from the shared job record. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2201, or changing how background job state is stored
 ---
 
@@ -23,9 +23,9 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | List what must be protected | ✅ done | lead-only | [counts and source lines](https://github.com/u2giants/popdam3/issues/2201#issuecomment-8050518789) |
 | 2 | Add the removal function | ✅ done | lead-only | [popcre/shared-db#8274](https://github.com/popcre/shared-db/pull/8274), live December 24, 2026 |
-| 3 | Run it and measure | 🟡 first removal done; one-day and one-week checks due December 25 and 31, 2026 | lead-only | [figures and exact checks](https://github.com/u2giants/popdam3/issues/2201#issuecomment-8053411430) |
+| 3 | Run it and measure | ✅ done (one-day and one-week checks passed December 25 and 31, 2026) | lead-only | [first removal](https://github.com/u2giants/popdam3/issues/2201#issuecomment-8053411430), [one-day check](https://github.com/u2giants/popdam3/issues/2201#issuecomment-8082636188), [one-week check](https://github.com/u2giants/popdam3/issues/2201#issuecomment-8272713002) |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -170,11 +170,11 @@ Load the `shared-db-change` skill first and claim `update_bulk_operation` and th
 
 **Done when:**
 
-- [ ] The record holds no finished one-picture job older than 14 days without protection, and stays that way for a week.
-- [ ] No running or paid job was affected.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] The record holds no finished one-picture job older than 14 days without protection, and stays that way for a week.
+- [x] No running or paid job was affected.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** Removing an entry that recovery still needs. The rules in section 8 and the saved copy cover it.
 
