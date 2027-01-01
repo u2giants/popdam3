@@ -9,9 +9,26 @@ read-when: deciding which source owns a Licensor or Property name, status or rel
 
 **Status:** Settled
 
-**Controlling owner rulings:** Albert Hazan, 2026-08-16, 2026-08-19, 2026-08-23, 2026-08-25, 2026-09-06, 2026-09-14, 2026-11-29, 2026-11-30, and 2026-12-04. The 2026-12-04 ruling (§6.50) reaffirms that the live licensor submissions site (and current compliance) outranks both ColdLion MG06 and old approval PDFs, and retires the November 12 specificity heuristic. The 2026-11-30 ruling (§6.48) moves SA under NASA and reaffirms ColdLion status authority. The 2026-11-29 Marvel ruling records that Marvel uses Disney OPA for submissions and Disney DCP Vault for all current style-guide and creative assets. The 2026-09-14 ruling records that Disney, Marvel, and Lucasfilm / Star Wars are three separate Licensors. The 2026-09-06 ruling records that Paramount, Viacom Multi and Nickelodeon are one Licensor. The 2026-08-23 ruling establishes signed-contract authority for Warner Bros. licensing membership. The 2026-08-25 ruling records the Marvel portal-authority split effective December 2025.
+**Controlling owner rulings:** Albert Hazan, 2026-08-16, 2026-08-19, 2026-08-23, 2026-08-25, 2026-09-06, 2026-09-14, 2026-11-29, 2026-11-30, 2026-12-04, and 2027-01-01. The 2027-01-01 ruling records [POP's only sports license and the classification of non-licensed sports art](#sports-licenses-and-non-licensed-sports-art). The 2026-12-04 ruling (§6.50) reaffirms that the live licensor submissions site (and current compliance) outranks both ColdLion MG06 and old approval PDFs, and retires the November 12 specificity heuristic. The 2026-11-30 ruling (§6.48) moves SA under NASA and reaffirms ColdLion status authority. The 2026-11-29 Marvel ruling records that Marvel uses Disney OPA for submissions and Disney DCP Vault for all current style-guide and creative assets. The 2026-09-14 ruling records that Disney, Marvel, and Lucasfilm / Star Wars are three separate Licensors. The 2026-09-06 ruling records that Paramount, Viacom Multi and Nickelodeon are one Licensor. The 2026-08-23 ruling establishes signed-contract authority for Warner Bros. licensing membership. The 2026-08-25 ruling records the Marvel portal-authority split effective December 2025.
 
 **Structure at a glance:** [One-page structure map](../licensing-master-data-structure-map.md) — layers, live table counts, relationship rules, and where each mapping stands.
+
+## Sports licenses and non-licensed sports art
+
+**Status: Settled. Authority: Albert Hazan, 2027-01-01.**
+
+Albert's Q13 chat answer at 9:56 AM EST:
+
+> yes. keep in mind (and document this) we don't have any sports licenses aside from WWE. we make sports art that is similar to licensing (Chicago Bulls, Michael Jordan, Kobe, etc.) but not using any IP.
+
+- WWE is POP Creations' only sports license. Artwork covered by the WWE license follows the licensed-product rules.
+- Other sports artwork, including basketball or team- or player-inspired art, uses no licensed IP and belongs in Edge (`EH001`, called Spruce Generic in older material) as non-licensed (generic) product. Leave Licensor and Property blank in ColdLion, DesignFlow, and PopDAM. See [A non-licensed division with no Licensor is not a data gap](merchandise-and-product-taxonomy.md#a-non-licensed-division-with-no-licensor-is-not-a-data-gap).
+
+A sports theme alone never establishes a license or a Licensor or Property assignment.
+
+Evidence: docs/business-rules/licensing-master-data.md#sports-licenses-and-non-licensed-sports-art
+
+<!-- kb-decision {"id":"shared-db.sports-licenses-sports-licenses-and-non-licensed-sports-art","kind":"incident","scope":"sports-licenses","authority":"owner","date":"2027-01-01","status":"settled","source":"docs/business-rules/licensing-master-data.md#sports-licenses-and-non-licensed-sports-art","terms":["sports licenses","WWE","basketball art","non-licensed sports art","sports art without IP","Michael Jordan","Kobe","Chicago Bulls"],"bindings":[],"includes":["WWE is POP Creations' only sports license.","Other sports artwork without licensed IP belongs in EH001 with Licensor and Property blank in ColdLion, DesignFlow, and PopDAM."],"excludes":["Team or player inspiration alone does not qualify artwork for a Licensor or Property.","Artwork using licensed IP does not qualify as generic sports art."],"exception_to":[],"supersedes":[]} -->
 
 ## Official business objects
 
