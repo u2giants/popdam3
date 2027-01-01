@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2203 plan, performance review rank 7 of 17. Stop recounting the whole library each time someone returns to the tab. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2203, or changing the Library's total counts
 ---
 
@@ -22,9 +22,9 @@ A fresh session starts at the first open row.
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
 | 1 | Lengthen the fresh time and fix Refresh | ✅ done | helper-ok | PR #2470 (`b3476b2d`), live on `b3476b2d`, first live check on #2203 (December 25, 2026, 10:05 AM EST) |
-| 2 | Compare a week later | ⏳ waiting | lead-only | starting figures on #2203; 7-day check due January 1, 2027, 10:05 AM EST |
+| 2 | Compare a week later | ✅ done | lead-only | Jan 1, 2027 10:10 AM EST check on [#2203](https://github.com/u2giants/popdam3/issues/2203#issuecomment-8284028918): since Dec 26 6:22 PM EST `stats_reset` (5.66d), total count 194 calls (34.3/day, 96.3 s, 17.0 s/day, avg 496.6 ms) and ungrouped 194 calls (34.3/day, 77.3 s, 13.7 s/day, avg 398.3 ms) vs baseline ~54.7 / ~55.3 calls/day (~93 s/day combined); 0 stale-total complaints; live Refresh check #2502 Dec 25; holiday-week (Dec 28–30 avg 54.7/day HTTP) and halved avg ms caveats noted |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -141,8 +141,8 @@ N/A: no outside input is read.
 - [x] Refocusing within five minutes sends no count.
 - [x] Refresh updates both totals.
 - [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A total can be up to five minutes old.
 
