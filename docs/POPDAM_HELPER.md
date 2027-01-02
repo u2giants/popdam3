@@ -188,9 +188,15 @@ Both credential sets are encrypted via `safeStorage.encryptString()` (DPAPI on W
 
 ## Upload queue
 
-Failed uploads are persisted to `userData/upload-queue.json` and retried with exponential backoff (up to 5 attempts, `UPLOAD_MAX_RETRIES`). The queue is processed sequentially — one upload at a time, fewest attempts first, so one failing upload does not hold back the rest. Progress is reported to the renderer via `setProgressCallback`. See Known Quirks #30.
+Failed uploads are persisted to `userData/upload-queue.json` and retried with exponential backoff (up to 5 attempts, `UPLOAD_MAX_RETRIES`, over at least 5 minutes from 1.4.34, so a short network cut does not end a check-in). The queue is processed sequentially — one upload at a time, fewest attempts first, so one failing upload does not hold back the rest. Progress is reported to the renderer via `setProgressCallback`. See Known Quirks #30.
 
 **Time limits (#2187, 1.4.33).** Every network call goes through `http.ts`; never use a bare `fetch`. An ordinary call gives up after 30 seconds. An upload has no limit on total time: it stops when nothing moves for 2 minutes, or when the file server does not confirm within 5 minutes after the last byte. It then follows the normal retry path.
+
+**The fallback upload replaces the file in one step (#2528, 1.4.34).** It uploads under the file's own name with `overwrite`. File Station keeps the old file until the whole upload has arrived, then swaps it, so the file is never missing or half written and a repeat does no harm. Measured on the real file server on December 25, 2026: 5 replacements up to 400 MB and one cut-off upload, more than 20 million looks, never missing. Do not go back to a temporary name and a rename: File Station refuses a rename onto an existing name (error 1200).
+
+- **Address:** `admin_config` `HELPER_SYNOLOGY_URL`, with `https://` and a name the file server's certificate covers; its short name is not covered. The name must also be reachable from the person's computer. The port is `HELPER_SYNOLOGY_PORT`, 5001 when absent.
+- **Folder:** `NAS_SHARE`, sent as `synology_share`; a file's path is counted from inside it. Before 1.4.34 the Helper took the path's first folder for the shared folder, which the file server refuses (error 408), so an older Helper's fallback fails without harm.
+- **Sign-in:** the password travels in the request body, never in the address. Until 1.4.33 it was in the address, and a failed fallback wrote it to that computer's Helper log and error message.
 
 **Missing Synology credentials fail fast.** A `/credentials? not configured/i` error is not retried 5× — it's marked failed immediately and routed through the failure callback so the user is prompted at once (main opens Settings to the credentials field; see "No silent failures").
 

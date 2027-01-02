@@ -9,6 +9,7 @@
  */
 
 import { statSync } from "fs";
+import { posix } from "path";
 import { fetchWithLimit, uploadForm } from "./http";
 import { log } from "./logger";
 import { loadToken, storeToken, deleteToken } from "./credentials";
@@ -32,14 +33,19 @@ export async function login(config: SynologyConfig): Promise<string> {
   const cached = await loadToken(SID_KEY);
   if (cached) return cached;
 
-  const url =
-    `${apiBase(config)}/auth.cgi` +
-    `?api=SYNO.API.Auth&version=3&method=login` +
-    `&account=${encodeURIComponent(config.username)}` +
-    `&passwd=${encodeURIComponent(config.password)}` +
-    `&session=FileStation&format=sid`;
-
-  const res = await fetchWithLimit(url);
+  // The password goes in the body: an address ends up in logs and error messages.
+  const res = await fetchWithLimit(`${apiBase(config)}/auth.cgi`, {
+    method: "POST",
+    body: new URLSearchParams({
+      api: "SYNO.API.Auth",
+      version: "3",
+      method: "login",
+      account: config.username,
+      passwd: config.password,
+      session: "FileStation",
+      format: "sid",
+    }),
+  });
   const json = await res.json() as { success?: boolean; error?: { code?: unknown }; data?: { sid?: string } };
   if (!json.success) {
     throw new Error(`Synology login failed: error code ${json.error?.code}`);
@@ -74,37 +80,32 @@ export interface UploadProgress {
 }
 
 /**
- * Upload a file to Synology using File Station upload API.
- * Uploads to a temporary filename first, then renames to final name.
+ * Upload a file with the File Station upload API, replacing the file that is there.
+ *
+ * It goes up under its own name: the file server keeps the old file until the
+ * whole upload has arrived and then swaps it in one step, so the file is never
+ * missing or half written, and sending it again does no harm. A rename cannot do
+ * this: File Station refuses a name that already exists (#2528).
  *
  * @param config      Synology connection + auth config
  * @param localPath   Local file to upload (snapshot)
- * @param shareName   Synology share name, e.g. "Design_Hot"
- * @param remotePath  Relative path within the share, e.g. "Walmart/2026/Spring/WallArt"
- * @param tempName    Temporary filename to upload as (e.g. "art.ai.__pop_uploading_abc.tmp")
- * @param finalName   Final filename after rename (e.g. "art.ai")
+ * @param shareName   Synology shared folder
+ * @param remotePath  Path of the file inside the shared folder
  * @param onProgress  Optional progress callback
  */
 export async function uploadFile(
   config: SynologyConfig,
   localPath: string,
   shareName: string,
-  remoteDir: string,
-  tempName: string,
-  finalName: string,
+  remotePath: string,
   onProgress?: (p: UploadProgress) => void,
 ): Promise<void> {
   const sid = await login(config);
   const totalBytes = statSync(localPath).size;
-  const destFolder = `/${shareName}/${remoteDir}`.replace(/\/\//g, "/").replace(/\/$/, "");
+  const destination = posix.join("/", shareName, remotePath.replace(/\\/g, "/"));
 
-  // Upload to temp filename
-  log.info(`Uploading ${localPath} → ${destFolder}/${tempName}`);
-  await uploadChunked(config, sid, localPath, destFolder, tempName, totalBytes, onProgress);
-
-  // Rename temp → final
-  log.info(`Renaming ${tempName} → ${finalName}`);
-  await renameFile(config, sid, destFolder, tempName, finalName);
+  log.info(`Uploading ${localPath} → ${destination}`);
+  await uploadChunked(config, sid, localPath, posix.dirname(destination), posix.basename(destination), totalBytes, onProgress);
 }
 
 async function uploadChunked(
@@ -161,32 +162,4 @@ async function uploadChunked(
   }
 
   onProgress?.({ bytesUploaded: totalBytes, totalBytes, percent: 100 });
-}
-
-async function renameFile(
-  config: SynologyConfig,
-  sid: string,
-  folder: string,
-  oldName: string,
-  newName: string,
-): Promise<void> {
-  const url = `${apiBase(config)}/entry.cgi`;
-  const body = new URLSearchParams({
-    api: "SYNO.FileStation.Rename",
-    version: "2",
-    method: "rename",
-    path: JSON.stringify([`${folder}/${oldName}`]),
-    name: JSON.stringify([newName]),
-    _sid: sid,
-  });
-
-  const res = await fetchWithLimit(url, {
-    method: "POST",
-    body,
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-  });
-  const json = await res.json() as { success?: boolean; error?: { code?: unknown } };
-  if (!json.success) {
-    throw new Error(`Synology rename failed: error code ${json.error?.code}`);
-  }
 }

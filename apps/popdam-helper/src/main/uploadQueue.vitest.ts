@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { UPLOAD_MAX_RETRIES, UPLOAD_RETRY_DELAY_MS } from "@shared/constants";
 
 let dir = "";
 vi.mock("electron", () => ({ app: { getPath: () => dir } }));
@@ -114,4 +115,9 @@ describe("uploadQueue retry of failed jobs (#1401)", () => {
     const q = await load();
     expect(q.getPendingJobs()).toEqual([{ checkoutId: "u", status: "pending", retryCount: 1 }]);
   });
+});
+
+it("keeps trying for longer than a 3-minute network cut, even when every try fails at once (#2187)", () => {
+  const tries = Array.from({ length: UPLOAD_MAX_RETRIES - 1 }, (_, i) => UPLOAD_RETRY_DELAY_MS * (i + 1));
+  expect(tries.reduce((a, b) => a + b, 0)).toBeGreaterThan(4 * 60_000);
 });

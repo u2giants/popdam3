@@ -5,7 +5,7 @@
  */
 
 import { app } from "electron";
-import { join, dirname } from "path";
+import { join } from "path";
 import { existsSync } from "fs";
 import { readQueueFile, writeQueueFile } from "./queueStore";
 import { renameSync } from "fs";
@@ -348,26 +348,24 @@ async function uploadViaFileStation(
     throw new Error("Synology credentials not configured. Please open Settings.");
   }
 
+  if (!job.synologyUrl || !job.synologyShare) {
+    throw new Error("The file server's web address is not set up");
+  }
+
   const synologyConfig = {
-    url: job.synologyUrl ?? "",
+    url: job.synologyUrl,
     port: job.synologyPort,
     username: synologyUser,
     password: synologyPass,
   };
 
-  const remoteDir = dirname(job.relativePath).replace(/^[^/\\]+[/\\]/, "");
-  const shareName = job.relativePath.split("/")[0] ?? job.relativePath.split("\\")[0];
-  const tempName = job.filename + job.tempSuffix;
-
   await uploadFile(
     synologyConfig,
     snapshotPath,
-    shareName,
-    remoteDir,
-    tempName,
-    job.filename,
-    // The Synology client reports 100% when the temp upload finishes, before
-    // rename and cloud finalization. Keep the UI in uploading state until this
+    job.synologyShare,
+    job.relativePath,
+    // The Synology client reports 100% when the upload finishes, before
+    // cloud finalization. Keep the UI in uploading state until this
     // queue confirms complete/verifying below.
     (progress) => progressCallback?.(checkoutId, Math.min(progress.percent, 99)),
   );
@@ -382,7 +380,7 @@ function updateJob(checkoutId: string, updates: Partial<StoredJob>): void {
   }
 }
 
-function removeJob(checkoutId: string): void {
+export function removeJob(checkoutId: string): void {
   const jobs = readJobs().filter((j) => j.checkoutId !== checkoutId);
   writeJobs(jobs);
 }
