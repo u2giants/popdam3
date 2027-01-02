@@ -19,6 +19,7 @@
  * agent process (this is exactly what crash-looped the bridge agent).
  */
 
+import type { BackfillAsset, BackfillResult } from "./common/agent-contract.js";
 import { readFile, stat } from "node:fs/promises";
 import { readFileWithinLimit } from "./common/bounded-read.js";
 import { resolveUnderRoot } from "./common/path-containment.js";
@@ -40,11 +41,11 @@ const THUMBNAIL_WIDTH = 800;
 // ── Process a single file (.pdf / .ai) ────────────────────────────────────────
 
 export async function processOne(
-  asset: api.BackfillAsset,
+  asset: BackfillAsset,
   fullPath: string,
   aiConfig: AiConfig,
   uploadPreviews = true,
-): Promise<api.BackfillResult> {
+): Promise<BackfillResult> {
   const base = {
     asset_id: asset.id,
     filename: asset.filename,
@@ -273,10 +274,10 @@ const RESCAN_BATCH_PAUSE_MS = 2_000;
  * extraction_error with no text, and the server keeps the stored text.
  */
 export async function processOneForRescan(
-  asset: api.BackfillAsset,
+  asset: BackfillAsset,
   fullPath: string,
   indra: string,
-): Promise<api.BackfillResult> {
+): Promise<BackfillResult> {
   const base = {
     asset_id: asset.id,
     filename: asset.filename,
@@ -365,7 +366,7 @@ export async function runPdfBackfill(mountRoot: string, aiConfig: AiConfig): Pro
       break;
     }
 
-    const results: api.BackfillResult[] = [];
+    const results: BackfillResult[] = [];
     for (let i = 0; i < batch.assets.length; i++) {
       const asset = batch.assets[i];
       await api.reportPdfBackfillProgress(totalProcessed + i, batch.total, asset.filename, "processing");

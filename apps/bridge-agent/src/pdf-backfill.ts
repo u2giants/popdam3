@@ -19,6 +19,7 @@
  *   - Stops cleanly when status becomes "paused" or "completed"
  */
 
+import type { BackfillAsset, BackfillResult } from "./common/agent-contract.js";
 import { readFile, stat } from "node:fs/promises";
 import { resolveUnderRoot } from "./common/path-containment.js";
 import sharp from "sharp";
@@ -41,10 +42,10 @@ const PDF_EXTRACTION_PROMPT = "Transcribe only text that is visually legible. Pr
 // ── Process a single PDF ──────────────────────────────────────────────────────
 
 async function processOne(
-  asset: api.BackfillAsset,
+  asset: BackfillAsset,
   fullPath: string,
   aiConfig: AiConfig,
-): Promise<api.BackfillResult> {
+): Promise<BackfillResult> {
   const fileStat = await stat(fullPath);
   if (fileStat.size > PDF_SIZE_LIMIT_BYTES) {
     return {
@@ -247,7 +248,7 @@ export async function runPdfBackfill(
 
     logger.info("PDF backfill: batch claimed", { count: batch.assets.length, remaining: batch.remaining });
 
-    const results: api.BackfillResult[] = [];
+    const results: BackfillResult[] = [];
 
     for (let i = 0; i < batch.assets.length; i++) {
       const asset = batch.assets[i];

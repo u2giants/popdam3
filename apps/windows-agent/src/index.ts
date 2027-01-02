@@ -12,6 +12,7 @@
  * Rendering uses Sharp + Ghostscript. Hygiene scans use Illustrator ExtendScript.
  */
 
+import type { HeartbeatReply, RenderJob, ReportHygieneFindingsRequest, SgRenderJob } from "./common/agent-contract.js";
 import { toSmbClientRelativePath } from "./smb-names";
 import { resolveExistingSmbPath } from "./smb-resolve";
 import { config } from "./config";
@@ -33,7 +34,7 @@ import { resetSkipWarnings, shouldSkipFolder, shouldSkipPath } from "@popdam/pat
 import { startJanitor } from "./janitor";
 import path from "node:path";
 import { writeFile } from "node:fs/promises";
-import { type AiModelDef, type PdfSampleAsset, runPdfTextSample } from "./pdf-text-sampler";
+import { type AiModelDef, runPdfTextSample } from "./pdf-text-sampler";
 import { runPdfBackfill } from "./pdf-backfill";
 import { runFactoryApprovalOcr } from "./factory-approval-ocr";
 import { runStyleGuidePdfBackfill } from "./style-guide-pdf-backfill";
@@ -279,7 +280,7 @@ function startPreflightRecheck() {
 
 // ── Heartbeat ───────────────────────────────────────────────────
 
-async function applyCloudConfig(response: api.WindowsHeartbeatResponse) {
+async function applyCloudConfig(response: HeartbeatReply) {
   if (response.config?.windows_agent) {
     const wa = response.config.windows_agent;
     const oldMountPath = cloudNasMountPath;
@@ -551,37 +552,42 @@ function withRenderTimeout<T>(p: Promise<T>, label: string): Promise<T> {
   ]).finally(() => clearTimeout(t));
 }
 
-async function processJob(job: api.RenderJob): Promise<void> {
+async function processJob(job: RenderJob): Promise<void> {
+  const relativePath = job.relative_path;
+  if (!relativePath) {
+    await api.completeRender(job.job_id, false, undefined, "The file's record no longer exists");
+    return;
+  }
   let uncPath: string;
   try {
     const expected = typeof job.file_size === "number" && job.modified_at
       ? { size: job.file_size, mtimeMs: Date.parse(job.modified_at) }
       : undefined;
-    uncPath = resolveExistingSmbPath(toUncPath(job.relative_path), expected);
+    uncPath = resolveExistingSmbPath(toUncPath(relativePath), expected);
   } catch (e) {
-    logger.warn("Rejected unsafe render path", { jobId: job.job_id, relativePath: job.relative_path });
+    logger.warn("Rejected unsafe render path", { jobId: job.job_id, relativePath });
     await api.completeRender(job.job_id, false, undefined, (e as Error).message.slice(0, 500));
     return;
   }
   logger.info("Processing render job", {
     jobId: job.job_id,
     assetId: job.asset_id,
-    relativePath: job.relative_path,
+    relativePath,
     uncPath,
   });
 
   // Centralized path exclusion check (covers all junk files, excluded dirs, system artifacts)
-  if (shouldSkipPath(job.relative_path, logger.warn)) {
-    logger.info("Skipping excluded path", { relativePath: job.relative_path });
+  if (shouldSkipPath(relativePath, logger.warn)) {
+    logger.info("Skipping excluded path", { relativePath });
     await api.completeRender(job.job_id, false, undefined, "Skipped: excluded by path filter");
     return;
   }
 
-  const filename = path.basename(job.relative_path);
+  const filename = path.basename(relativePath);
 
   // Skip temp/autosave files (filename-level, not folder-level)
   if (isJunkName(filename)) {
-    logger.info("Skipping junk file", { relativePath: job.relative_path });
+    logger.info("Skipping junk file", { relativePath });
     await api.completeRender(job.job_id, false, undefined, "Skipped: junk/temp file");
     return;
   }
@@ -589,7 +595,7 @@ async function processJob(job: api.RenderJob): Promise<void> {
   try {
     const fileType = (job.file_type === "psd") ? "psd" : (job.file_type === "pdf") ? "pdf" : "ai" as const;
     const cw = fileType === "ai" ? await getCompatWorker() : undefined;
-    const result = await withRenderTimeout(renderFile(uncPath, fileType, cw), `render ${job.relative_path}`);
+    const result = await withRenderTimeout(renderFile(uncPath, fileType, cw), `render ${relativePath}`);
     const thumbnailUrl = await uploadThumbnail(job.asset_id, result.buffer);
     // A source with no larger rendition is finished. Failed uploads remain retryable.
     let hiresUrl = result.hiresBuffer ? undefined : thumbnailUrl;
@@ -649,7 +655,7 @@ async function ensureSgNasMapped(): Promise<boolean> {
   return result.ok;
 }
 
-async function processSgJob(job: api.SgRenderJob): Promise<void> {
+async function processSgJob(job: SgRenderJob): Promise<void> {
   let uncPath: string;
   try {
     uncPath = toSgUncPath(job.relative_path);
@@ -1008,7 +1014,7 @@ function startTiffScanChecker() {
     auxiliaryWork++; // Before claim HTTP; held through all returned work/completion.
     try {
       const resp = await api.callApi("claim-tiff-scan", {});
-      const reqValue = (resp?.request as Record<string, unknown> | null) ?? null;
+      const reqValue = resp?.request;
       if (!reqValue) {
         setTimeout(tick, TIFF_SCAN_CHECK_MS);
         return;
@@ -1134,7 +1140,7 @@ function startTiffReinspectPolling() {
         batch_size: 50,
       });
 
-      const jobs = (resp?.jobs as Array<Record<string, unknown>> | undefined) ?? [];
+      const jobs = resp?.jobs ?? [];
       if (jobs.length === 0) {
         setTimeout(tick, REINSPECT_POLL_MS);
         return;
@@ -1163,8 +1169,8 @@ function startTiffReinspectPolling() {
       }
 
       for (const job of jobs) {
-        const jobId = job.id as string;
-        const relativePath = job.relative_path as string;
+        const jobId = job.id;
+        const relativePath = job.relative_path;
 
         if (shouldSkipPath(relativePath, logger.warn)) {
           await api.callApi("complete-tiff-reinspect", {
@@ -1233,14 +1239,14 @@ function startHygieneScanChecker() {
     auxiliaryWork++; // Before claim HTTP; held through all returned work/completion.
     try {
       const resp = await api.callApi("claim-hygiene-scan", {});
-      const reqValue = (resp?.request as Record<string, unknown> | null) ?? null;
+      const reqValue = resp?.request;
       if (!reqValue) {
         setTimeout(tick, CHECK_MS);
         return;
       }
 
       hygieneScanRunning = true;
-      const sessionId = (reqValue.request_id as string) || crypto.randomUUID();
+      const sessionId = reqValue.request_id || crypto.randomUUID();
       const checkTypes = (reqValue.check_types as string[]) || ["ai_embedded_raster"];
       logger.info("Starting hygiene scan", { sessionId, checkTypes });
 
@@ -1269,7 +1275,7 @@ function startHygieneScanChecker() {
 
       // Walk filesystem looking for .ai files
       const { readdir, stat: fsStat } = await import("node:fs/promises");
-      const findings: Array<Record<string, unknown>> = [];
+      const findings: ReportHygieneFindingsRequest["findings"] = [];
       const BATCH_SIZE = 50;
       let totalChecked = 0;
       let totalDirs = 0;

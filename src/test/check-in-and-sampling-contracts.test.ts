@@ -153,7 +153,7 @@ it.each([["bridge", "too large"], ["windows", undefined]] as const)(
         filename: asset.filename,
         status: "success",
         method: result.extraction_method,
-        chars: result.char_count,
+        chars: result.char_count ?? 0,
         error: result.extraction_method === "skipped" ? skipError : undefined,
       }),
       progress: async (count, _total, _currentFile, _step, entries, error) => {

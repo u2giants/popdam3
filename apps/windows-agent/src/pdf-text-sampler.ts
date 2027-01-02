@@ -30,8 +30,8 @@ import { uploadPdfPage } from "./uploader";
 import { indraPython, ocrPngWithIndra, ocrPngsWithIndra } from "./common/indra-ocr.js";
 import { paidAiHoldReason, renderPdfPagesForIndra, supplementWithIndra } from "./common/indra-first.js";
 import { callPdfAiVision } from "./common/pdf-ai-vision.js";
-import { runPdfSampleBatch, type FileProgressEntry, type PdfSampleAsset, type PdfTextSampleResult } from "./common/pdf-sample-batch.js";
-export type { PdfSampleAsset, PdfTextSampleResult } from "./common/pdf-sample-batch.js";
+import type { PdfSampleAsset, PdfTextSampleResult } from "./common/agent-contract.js";
+import { runPdfSampleBatch, type FileProgressEntry } from "./common/pdf-sample-batch.js";
 
 // OTA-safe: mupdf, tesseract.js, and @anthropic-ai/sdk are only available after
 // a full installer run, not OTA dist updates. Load them lazily inside the function.
@@ -331,7 +331,7 @@ export async function runPdfTextSample(
         filename: asset.filename,
         status: result.extraction_method === "failed" ? "failed" : "success",
         method: result.extraction_method,
-        chars: result.char_count,
+        chars: result.char_count ?? 0,
         error: result.extraction_error ?? undefined,
       };
     },

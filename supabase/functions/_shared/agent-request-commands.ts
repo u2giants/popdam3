@@ -20,7 +20,7 @@ export interface CheckIn {
 const UPDATE_AGE_MS = 5 * 60 * 1000;
 
 const COMMANDS: Record<string, (request: AgentRequest, checkIn: CheckIn) => HeartbeatCommands> = {
-  PDF_TEXT_SAMPLE: ({ payload }) => ({ trigger_pdf_text_sample: true, pdf_text_sample_assets: payload.assets as unknown[] }),
+  PDF_TEXT_SAMPLE: ({ payload }) => ({ trigger_pdf_text_sample: true, pdf_text_sample_assets: payload.assets as HeartbeatCommands["pdf_text_sample_assets"] }),
   SNAPSHOT_VERSIONS: ({ id, payload }) => ({ snapshot_versions: { request_id: id, candidates: payload.candidates as string[] } }),
   SNAPSHOT_RESTORE: ({ id, payload }) => {
     const { snapshot, source_path, destination_dir } = payload as Record<string, string>;
@@ -35,8 +35,14 @@ const COMMANDS: Record<string, (request: AgentRequest, checkIn: CheckIn) => Hear
   STYLE_GUIDE_CRAWL: () => ({ trigger_style_guide_crawl: true }),
   COMPAT_AUDIT: () => ({ audit_compat_thumbnails: true }),
   COMPAT_AUDIT_PREVIEW: () => ({ audit_compat_preview: true }),
-  AI_SENTINEL_SCAN: ({ payload }) => ({ trigger_ai_sentinel_scan: true, ai_sentinel_scan_assets: payload.batch as unknown[] }),
-  BLANK_THUMB_CLEANUP: ({ payload }) => ({ trigger_blank_thumb_cleanup: true, blank_thumb_cleanup_assets: payload.batch as unknown[] }),
+  AI_SENTINEL_SCAN: ({ payload }) => ({
+    trigger_ai_sentinel_scan: true,
+    ai_sentinel_scan_assets: payload.batch as HeartbeatCommands["ai_sentinel_scan_assets"],
+  }),
+  BLANK_THUMB_CLEANUP: ({ payload }) => ({
+    trigger_blank_thumb_cleanup: true,
+    blank_thumb_cleanup_assets: payload.batch as HeartbeatCommands["blank_thumb_cleanup_assets"],
+  }),
   // Handed out once: a second "apply" could restart a bridge that has just been updated.
   AGENT_UPDATE: ({ payload }) => {
     if (Date.now() - new Date(String(payload.requested_at)).getTime() >= UPDATE_AGE_MS) return {};

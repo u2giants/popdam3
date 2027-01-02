@@ -5,12 +5,12 @@ import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
-import type { TiffJob } from "./api-client.js";
+import type { ClaimedTiffJob } from "./api-client.js";
 import type { TiffJobResult } from "./tiff-compress.js";
 import { createTiffWorker, runTiffJob } from "./tiff-jobs.js";
 
 const CREATED = "2019-01-02T03:04:05.000Z";
-const job = (mode: string, relative_path = "art/sheet.tif"): TiffJob => ({ id: mode, relative_path, file_created_at: CREATED, mode });
+const job = (mode: string, relative_path = "art/sheet.tif"): ClaimedTiffJob => ({ id: mode, relative_path, file_created_at: CREATED, mode });
 
 async function inShare(run: (root: string) => Promise<void>) {
   const root = await mkdtemp(path.join(tmpdir(), "tiff2543-"));

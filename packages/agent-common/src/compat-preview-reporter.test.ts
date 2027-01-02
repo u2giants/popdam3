@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CompatPreviewReporter, type CompatPreviewFlag } from "./compat-preview-reporter";
+import { CompatPreviewReporter, type AssetPicture } from "./compat-preview-reporter";
 
-const flag = (id: string): CompatPreviewFlag => ({ id, thumbnail_url: `https://t/${id}`, relative_path: `p/${id}.ai` });
+const flag = (id: string): AssetPicture => ({ id, thumbnail_url: `https://t/${id}`, relative_path: `p/${id}.ai` });
 
 test("progress sends only flags recorded since the previous write", async () => {
   const progressCalls: Array<{ scanned: number; ids: string[] }> = [];
@@ -73,8 +73,8 @@ test("finish sends only undelivered flags and propagates completion errors", asy
 });
 
 test("flags recorded during progress or completion stay pending for the next write", async () => {
-  const batches: CompatPreviewFlag[][] = [];
-  const capture = async (_scanned: number, flags: CompatPreviewFlag[]) => { batches.push(flags); };
+  const batches: AssetPicture[][] = [];
+  const capture = async (_scanned: number, flags: AssetPicture[]) => { batches.push(flags); };
   const reporter = new CompatPreviewReporter({ progress: capture, complete: capture, onProgressError: () => assert.fail("unexpected progress error") });
   reporter.record(flag("a"));
   const progress = reporter.reportProgress(1);

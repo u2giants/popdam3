@@ -1,17 +1,8 @@
-export interface PdfExtractionLike {
-  extraction_method: string;
-  extracted_text: string | null;
-  page_count: number | null;
-  extraction_error: string | null;
-}
+import type { PdfTextResult, StyleGuidePdfTextResult } from "./common/agent-contract.js";
 
-export interface StyleGuidePdfOutcome {
-  status: "extracted" | "failed" | "skipped";
-  extraction_method: string | null;
-  extracted_text: string | null;
-  page_count: number | null;
-  terminal_reason: string | null;
-}
+export type PdfExtractionLike = Pick<PdfTextResult, "extraction_method" | "extracted_text" | "page_count" | "extraction_error">;
+
+export type StyleGuidePdfOutcome = Omit<StyleGuidePdfTextResult, "style_guide_file_id" | "content_identity">;
 
 export function toStyleGuidePdfOutcome(result: PdfExtractionLike): StyleGuidePdfOutcome {
   if (result.extraction_method === "skipped") {

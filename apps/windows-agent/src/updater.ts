@@ -1,3 +1,4 @@
+import type { GetLatestBuildReply } from "./common/agent-contract.js";
 import { maintenancePausesClaims, maintenanceBlocksConsumedUpdate } from "./maintenance-lease";
 /**
  * Windows Render Agent — Self-updater with dist/ hot-swap + restart.
@@ -33,15 +34,6 @@ import { downloadToFile } from "./download";
 import { releaseNeedsInstaller } from "./runtime-id";
 
 // ── Types ──────────────────────────────────────────────────────
-
-export interface UpdateInfo {
-  latest_version: string;
-  download_url: string;
-  checksum_sha256: string;
-  release_notes?: string;
-  published_at?: string;
-  runtime_id?: string | null;
-}
 
 export interface UpdateState {
   updateAvailable: boolean;
@@ -279,7 +271,7 @@ async function performUpdateCheck(agentId: string, forceApply: boolean, bypassId
 }
 
 /** Keep running the current code: the new code may need packages that are not here. */
-async function refuseUntilInstalled(info: UpdateInfo, agentId: string): Promise<void> {
+async function refuseUntilInstalled(info: GetLatestBuildReply, agentId: string): Promise<void> {
   if (installerReportedFor === info.latest_version) return;
   const message = "This update needs the installer";
   logger.warn(message, {
@@ -303,7 +295,7 @@ async function refuseUntilInstalled(info: UpdateInfo, agentId: string): Promise<
   }
 }
 
-async function applyUpdate(info: UpdateInfo, agentId: string): Promise<void> {
+async function applyUpdate(info: GetLatestBuildReply, agentId: string): Promise<void> {
   state.updating = true;
   state.lastError = null;
 

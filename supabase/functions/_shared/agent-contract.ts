@@ -217,6 +217,16 @@ export interface HeartbeatConfig {
   };
 }
 
+export interface PdfSampleAsset extends AssetRef {
+  filename: string;
+}
+export interface SentinelAsset extends AssetRef {
+  filename: string;
+}
+export interface BlankThumbAsset extends AssetPicture {
+  file_type: string;
+}
+
 /** `commands` is empty while a command deferral is accepted. An absent command means no. */
 export interface HeartbeatCommands {
   force_scan?: boolean;
@@ -239,14 +249,14 @@ export interface HeartbeatCommands {
   repair_pairing_code?: string | null;
   trigger_style_guide_crawl?: boolean;
   trigger_pdf_text_sample?: true;
-  pdf_text_sample_assets?: unknown[];
+  pdf_text_sample_assets?: PdfSampleAsset[];
   /** The server gives the two audit commands to Windows agents only. */
   audit_compat_thumbnails?: true;
   audit_compat_preview?: true;
   trigger_ai_sentinel_scan?: true;
-  ai_sentinel_scan_assets?: unknown[];
+  ai_sentinel_scan_assets?: SentinelAsset[];
   trigger_blank_thumb_cleanup?: true;
-  blank_thumb_cleanup_assets?: unknown[];
+  blank_thumb_cleanup_assets?: BlankThumbAsset[];
   trigger_pdf_backfill?: boolean;
   /** Windows only. */
   trigger_popsg_pdf_backfill?: boolean;
@@ -296,15 +306,16 @@ export interface GetLatestBuildReply extends OkReply {
 
 // ── Scanning and intake ─────────────────────────────────────────────
 
+export interface CheckChangedFile {
+  relative_path: string;
+  modified_at: string;
+  file_size: number;
+  /** Only an explicit false keeps an unchanged file out of the large-picture backfill. */
+  hires_backfill_eligible?: boolean;
+}
 export interface CheckChangedRequest {
   /** 1 to 500 files. */
-  files: Array<{
-    relative_path: string;
-    modified_at: string;
-    file_size: number;
-    /** Only an explicit false keeps an unchanged file out of the large-picture backfill. */
-    hires_backfill_eligible?: boolean;
-  }>;
+  files: CheckChangedFile[];
 }
 export interface CheckChangedReply extends OkReply {
   /** New files, and files whose size or date differs. */
@@ -559,12 +570,18 @@ export interface ReportPathTestRequest {
   };
 }
 
+export interface DirEntry {
+  name: string;
+  is_dir: boolean;
+  size?: number;
+  modified?: string;
+}
 export interface ReportDirBrowseRequest {
   request_id: string;
   /** Missing counts as "". */
   path?: string | null;
   /** Stored as sent; empty on a failure. */
-  entries: Array<{ name: string; is_dir: boolean; size?: number; modified?: string }>;
+  entries: DirEntry[];
   error?: string | null;
 }
 export interface ReportDirBrowseReply extends OkReply {
@@ -578,7 +595,7 @@ export interface ReportSnapshotVersionsRequest {
   /** Whether the search worked. */
   ok?: boolean;
   error?: string;
-  versions?: Array<Record<string, unknown>>;
+  versions?: object[];
   truncated?: boolean;
 }
 /** Every field besides request_id is stored as sent. */
@@ -603,11 +620,17 @@ export interface SiblingScanJob {
 export interface ClaimSiblingScanReply extends OkReply {
   request: SiblingScanJob | null;
 }
+export interface SiblingImage {
+  filename: string;
+  relative_path: string;
+  file_size: number;
+  thumbnail_url?: string;
+}
 export interface CompleteSiblingScanRequest {
   request_id: string;
   status: "completed" | "failed";
   /** Stored only on "completed". */
-  images?: Array<{ filename: string; relative_path: string; file_size: number; thumbnail_url?: string }>;
+  images?: SiblingImage[];
   /** Stored only on "failed". */
   error_message?: string | null;
 }
@@ -653,17 +676,18 @@ export interface ClaimTiffRequest {
   /** Jobs only: after a start or a lost answer. The agent then first gets back a job it left unfinished. */
   after_start?: boolean;
 }
+export interface TiffJob {
+  id: string;
+  relative_path: string;
+  filename: string;
+  file_size: number;
+  file_modified_at: string;
+  file_created_at: string | null;
+  /** "test", "process", or "delete" for the original that a test kept. */
+  mode: string;
+}
 export interface ClaimTiffJobReply extends OkReply {
-  jobs: Array<{
-    id: string;
-    relative_path: string;
-    filename: string;
-    file_size: number;
-    file_modified_at: string;
-    file_created_at: string | null;
-    /** "test", "process", or "delete" for the original that a test kept. */
-    mode: string;
-  }>;
+  jobs: TiffJob[];
   /** The job was handed out before and not finished: put the file in order, then report it. */
   interrupted?: boolean;
 }
@@ -773,16 +797,17 @@ export interface ClaimStyleGuidePdfTextRequest {
   /** Sent, not read. */
   agent_id?: string;
 }
+export interface StyleGuidePdfTextJob {
+  style_guide_file_id: string;
+  root_label: string;
+  relative_path: string;
+  content_identity: string;
+  attempts: number;
+  cover?: { extracted_text: string; extraction_method: string; page_count: number };
+}
 export interface ClaimStyleGuidePdfTextReply extends OkReply {
   /** Up to 10. */
-  jobs: Array<{
-    style_guide_file_id: string;
-    root_label: string;
-    relative_path: string;
-    content_identity: string;
-    attempts: number;
-    cover?: { extracted_text: string; extraction_method: string; page_count: number };
-  }>;
+  jobs: StyleGuidePdfTextJob[];
   /** "running", "completed", "waiting_for_popdam", or the stored status. */
   status: string;
 }
@@ -796,18 +821,19 @@ export interface TranscribeStyleGuidePdfPageRequest {
 export interface TranscribeReply extends OkReply {
   text: string;
 }
+export interface StyleGuidePdfTextResult {
+  style_guide_file_id: string;
+  content_identity: string;
+  status: "extracted" | "failed" | "skipped";
+  extraction_method?: string | null;
+  extracted_text?: string | null;
+  page_count?: number | null;
+  /** Required unless extracted. */
+  terminal_reason?: string | null;
+}
 export interface CompleteStyleGuidePdfTextRequest {
   /** 1 to 10. */
-  results: Array<{
-    style_guide_file_id: string;
-    content_identity: string;
-    status: "extracted" | "failed" | "skipped";
-    extraction_method?: string | null;
-    extracted_text?: string | null;
-    page_count?: number | null;
-    /** Required unless extracted. */
-    terminal_reason?: string | null;
-  }>;
+  results: StyleGuidePdfTextResult[];
 }
 export interface CompleteStyleGuidePdfTextReply extends OkReply {
   accepted: number;
@@ -824,10 +850,16 @@ export interface TranscribePdfPageRequest {
   model: string;
 }
 
+export interface BackfillAsset {
+  id: string;
+  filename: string;
+  relative_path: string;
+  needs_thumbnail: boolean;
+}
 /** A Windows agent and a bridge may both ask. */
 export interface ClaimPdfBackfillBatchReply extends OkReply {
   /** Up to 10. */
-  assets: Array<{ id: string; filename: string; relative_path: string; needs_thumbnail: boolean }>;
+  assets: BackfillAsset[];
   remaining: number;
   total: number;
   /** The agent goes on only while this is "running". */
@@ -846,9 +878,13 @@ export interface PdfTextResult {
   char_count?: number;
   extraction_error?: string | null;
 }
+export interface BackfillResult extends PdfTextResult {
+  sample_thumbnail_url?: string | null;
+  asset_thumbnail_url?: string | null;
+}
 export interface CompletePdfBackfillBatchRequest {
   /** Missing or empty: nothing is done. */
-  results?: Array<PdfTextResult & { sample_thumbnail_url?: string | null; asset_thumbnail_url?: string | null }>;
+  results?: BackfillResult[];
   mode?: string;
 }
 export interface CompletePdfBackfillBatchReply extends OkReply {
@@ -861,9 +897,14 @@ export interface PdfBackfillProgressRequest {
   current_step?: string | null;
 }
 
+export interface PdfTextSampleResult extends PdfTextResult {
+  thumbnail_url?: string | null;
+  /** Sent, not read. */
+  skip_reason?: string;
+}
 export interface CompletePdfTextSampleRequest {
   /** Missing or empty: nothing is done, so the request stays open. */
-  results?: Array<PdfTextResult & { thumbnail_url?: string | null; /** Sent, not read. */ skip_reason?: string }>;
+  results?: PdfTextSampleResult[];
 }
 export interface CompletePdfTextSampleReply extends OkReply {
   /** The results are not for the request this agent holds. Nothing of them is saved. */
@@ -891,8 +932,11 @@ export interface GetCompatAuditBatchRequest {
   /** Old agents only. Not used when after_id is sent. */
   offset?: number | null;
 }
+export interface AssetPicture extends AssetRef {
+  thumbnail_url: string;
+}
 export interface GetCompatAuditBatchReply extends OkReply {
-  assets: Array<AssetRef & { thumbnail_url: string }>;
+  assets: AssetPicture[];
   batch_size: number;
 }
 export interface ClearCompatThumbnailsRequest {
@@ -910,22 +954,35 @@ export interface CompleteCompatAuditRequest {
 export interface UpdateCompatAuditPreviewRequest {
   scanned?: number | null;
   /** Those found since the last report. Stored by id, so a repeat does no harm. */
-  flagged?: Array<AssetRef & { thumbnail_url: string }>;
+  flagged?: AssetPicture[];
 }
 export interface CompleteCompatAuditPreviewRequest extends UpdateCompatAuditPreviewRequest {
   error?: string | null;
 }
 
+export interface AiSentinelScanResult {
+  asset_id: string;
+  filename: string;
+  relative_path: string;
+  is_sentinel: boolean;
+}
 export interface CompleteAiSentinelScanRequest {
-  results?: Array<{ asset_id: string; filename: string; relative_path: string; is_sentinel: boolean }>;
+  results?: AiSentinelScanResult[];
 }
 export interface CompleteAiSentinelScanReply extends OkReply {
   /** Both absent when no scan is stored. */
   found?: number;
   processed?: number;
 }
+export interface BlankThumbCleanupResult {
+  asset_id: string;
+  thumbnail_url: string;
+  file_type: string;
+  relative_path: string;
+  is_blank: boolean;
+}
 export interface CompleteBlankThumbCleanupRequest {
-  results?: Array<{ asset_id: string; thumbnail_url: string; file_type: string; relative_path: string; is_blank: boolean }>;
+  results?: BlankThumbCleanupResult[];
 }
 export interface CompleteBlankThumbCleanupReply extends OkReply {
   /** Both absent when no cleanup is stored. */
@@ -939,20 +996,21 @@ export interface ClaimCheckinVerificationsRequest {
   /** Missing counts as 25; kept between 1 and 100. */
   limit?: number;
 }
+export interface CheckinVerificationItem {
+  checkout_id: string;
+  relative_path: string | null;
+  filename: string | null;
+  expected_hash: string | null;
+  expected_size: number | null;
+  original_hash: string | null;
+  original_size: number | null;
+  verify_deadline_at: string | null;
+  verify_attempts: number;
+  already_flagged: boolean;
+  resolve_due: boolean;
+}
 export interface ClaimCheckinVerificationsReply extends OkReply {
-  items: Array<{
-    checkout_id: string;
-    relative_path: string | null;
-    filename: string | null;
-    expected_hash: string | null;
-    expected_size: number | null;
-    original_hash: string | null;
-    original_size: number | null;
-    verify_deadline_at: string | null;
-    verify_attempts: number;
-    already_flagged: boolean;
-    resolve_due: boolean;
-  }>;
+  items: CheckinVerificationItem[];
 }
 export interface ReportCheckinVerificationRequest {
   checkout_id: string;
@@ -979,15 +1037,16 @@ export interface ClaimFactoryApprovalFormsRequest {
   /** Missing counts as 10; kept between 1 and 10. */
   limit?: number;
 }
+export interface FactoryApprovalFormJob {
+  id: string;
+  program: string;
+  file_name: string | null;
+  /** Works for 30 minutes. */
+  download_url: string;
+  attempts: number;
+}
 export interface ClaimFactoryApprovalFormsReply extends OkReply {
-  forms: Array<{
-    id: string;
-    program: string;
-    file_name: string | null;
-    /** Works for 30 minutes. */
-    download_url: string;
-    attempts: number;
-  }>;
+  forms: FactoryApprovalFormJob[];
 }
 /** A value that is too long or malformed is stored as empty, not refused. */
 export interface CompleteFactoryApprovalFormRequest {

@@ -9,6 +9,7 @@
  * Thumbnails are intentionally omitted to avoid stressing the NAS.
  */
 
+import type { CompleteStyleGuideCrawlReply, StyleGuideFile } from "./common/agent-contract.js";
 import { readdir, lstat } from "node:fs/promises";
 import { basename, extname, resolve } from "node:path";
 import { logger } from "./common/logger.js";
@@ -16,7 +17,7 @@ import * as api from "./api-client.js";
 import { safeFilesystemModifiedAt } from "./file-date-validation.js";
 import { isIngestableFile } from "./sg-ingest-filter.js";
 import { eligibilityContract } from "./sg-ingest-filter.js";
-import { boundedRetryDelay, completionDisposition, type StyleGuideCrawlCompletion } from "./sg-crawl-continuation.js";
+import { boundedRetryDelay, completionDisposition } from "./sg-crawl-continuation.js";
 import { SG_CRAWL_INGEST_BATCH_SIZE, SG_CRAWL_MAX_COMPLETION_CONTINUATIONS } from "./sg-crawl-bounds.js";
 
 // ── Normalization ────────────────────────────────────────────────
@@ -58,30 +59,13 @@ function shouldSkipEntry(name: string): boolean {
 
 // ── File record shape (matches DB columns) ───────────────────────
 
-export interface StyleGuideFileRecord {
-  root_label: string;
-  relative_path: string;
-  directory_path: string;
-  filename: string;
-  basename_no_ext: string;
-  file_extension: string | null;
-  property_folder: string | null;    // segments[1] from root — licensor's property name
-  style_guide_folder: string | null; // segments[2] from root — style guide name (key field)
-  normalized_name: string;
-  normalized_style_guide_folder: string | null;
-  size_bytes: number | null;
-  modified_at: string | null;
-  thumbnail_url: string | null;
-  thumbnail_error: string | null;
-}
-
 // ── Walk logic ───────────────────────────────────────────────────
 
 async function* walkDirectory(
   dirPath: string,
   rootPath: string,
   rootLabel: string,
-): AsyncGenerator<StyleGuideFileRecord> {
+): AsyncGenerator<StyleGuideFile> {
   let entries;
   try {
     entries = await readdir(dirPath, { withFileTypes: true });
@@ -167,10 +151,10 @@ const sleep = (milliseconds: number) => new Promise((resolvePromise) => setTimeo
 
 async function finishCrawl(
   runId: string,
-  finalBatch: StyleGuideFileRecord[],
+  finalBatch: StyleGuideFile[],
   totalFiles: number,
   inaccessibleRoots: string[],
-): Promise<StyleGuideCrawlCompletion> {
+): Promise<CompleteStyleGuideCrawlReply> {
   let response = await api.completeStyleGuideCrawl(runId, finalBatch, true, totalFiles, undefined, inaccessibleRoots);
   for (let attempt = 0; completionDisposition(response) === "continue"; attempt++) {
     if (attempt >= SG_CRAWL_MAX_COMPLETION_CONTINUATIONS) {
@@ -207,7 +191,7 @@ export async function crawlStyleGuides(roots: string[]): Promise<void> {
   }
 
   let totalFiles = 0;
-  let batch: StyleGuideFileRecord[] = [];
+  let batch: StyleGuideFile[] = [];
   const inaccessibleRoots: string[] = [];
 
   try {

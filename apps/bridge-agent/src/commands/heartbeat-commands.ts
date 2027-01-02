@@ -7,11 +7,10 @@
  * agent. The self-updater (check/apply update) is still implemented in
  * index.ts — this table only calls it.
  */
-import type { HeartbeatResponse } from "../api-client.js";
-import type { PdfSampleAsset } from "../pdf-text-sampler.js";
+import type { HeartbeatReply, PdfSampleAsset } from "../common/agent-contract.js";
 import type { CommandHandler } from "./dispatch.js";
 
-export type BridgeCommands = NonNullable<HeartbeatResponse["commands"]>;
+export type BridgeCommands = NonNullable<HeartbeatReply["commands"]>;
 
 type BlankThumbAsset = { id: string; thumbnail_url: string; file_type: string; relative_path: string };
 type Log = (msg: string, meta?: Record<string, unknown>) => void;
@@ -153,7 +152,7 @@ export function createBridgeCommandHandlers(ctx: BridgeCommandContext): CommandH
       name: "trigger_pdf_text_sample",
       run: (c) => {
         if (c.trigger_pdf_text_sample && !flags.isSamplingPdfText) {
-          const assets = (c.pdf_text_sample_assets as PdfSampleAsset[]) || [];
+          const assets = c.pdf_text_sample_assets ?? [];
           flags.isSamplingPdfText = true;
           logger.info("PDF text sample requested via heartbeat", { count: assets.length });
           ctx.runPdfTextSample(assets)

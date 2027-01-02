@@ -6,11 +6,10 @@
  * unit-tested without starting the agent. The self-updater itself (updater.ts)
  * is untouched — this table only calls it.
  */
-import type { WindowsHeartbeatResponse } from "../api-client";
-import type { PdfSampleAsset } from "../pdf-text-sampler";
+import type { HeartbeatReply, PdfSampleAsset } from "../common/agent-contract.js";
 import type { CommandHandler } from "./dispatch";
 
-export type WindowsCommands = NonNullable<WindowsHeartbeatResponse["commands"]>;
+export type WindowsCommands = NonNullable<HeartbeatReply["commands"]>;
 
 type Log = (msg: string, meta?: Record<string, unknown>) => void;
 
@@ -64,7 +63,7 @@ export function createWindowsCommandHandlers(ctx: WindowsCommandContext): Comman
       name: "trigger_pdf_text_sample",
       run: (c) => {
         if (c?.trigger_pdf_text_sample && !flags.isSamplingPdfText) {
-          const assets = (c.pdf_text_sample_assets as PdfSampleAsset[]) || [];
+          const assets = c.pdf_text_sample_assets ?? [];
           flags.isSamplingPdfText = true;
           logger.info("PDF text sample requested via heartbeat", { count: assets.length });
           ctx.runPdfTextSample(assets)

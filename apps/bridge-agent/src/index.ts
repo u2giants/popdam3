@@ -12,6 +12,7 @@
  * Per PROJECT_BIBLE: outbound HTTPS only, no inbound networking.
  */
 
+import type { BlankThumbAsset, BlankThumbCleanupResult, HeartbeatConfig, WindowsRenderPolicy } from "./common/agent-contract.js";
 import { setNasFileActivity } from "./handlers/saved-by-nas.js";
 import { renderQueueReason, requestRender } from "./render-queue-request.js";
 import { createErrorCollector } from "./scan-error-detail.js";
@@ -37,7 +38,7 @@ import { hostname } from "node:os";
 import { dirname, join, basename } from "node:path";
 import { startRealtimeWatcher } from "./realtime-watcher.js";
 import { crawlStyleGuides } from "./style-guide-crawler.js";
-import { runPdfTextSample, type PdfSampleAsset, type AiModelDef } from "./pdf-text-sampler.js";
+import { runPdfTextSample, type AiModelDef } from "./pdf-text-sampler.js";
 import { runPdfBackfill } from "./pdf-backfill.js";
 import { runAiSentinelScan } from "./ai-sentinel-scanner.js";
 import { verifyPendingCheckins } from "./checkin-verifier.js";
@@ -219,7 +220,6 @@ let lastScanCompletedAt: number = Date.now(); // init to now so auto-scan waits 
 let windowsRenderMode: "fallback_only" | "primary" = "fallback_only";
 
 // Windows render policy (new — overrides windowsRenderMode when present)
-import type { WindowsRenderPolicy } from "./api-client.js";
 let windowsRenderPolicy: WindowsRenderPolicy | null = null;
 
 // Windows agent health context (updated each heartbeat)
@@ -492,30 +492,6 @@ function onRealtimeScanRequest() {
   });
 }
 
-interface CloudConfig {
-  do_spaces?: { key?: string; secret?: string; bucket: string; region: string; endpoint: string };
-  scanning?: { container_mount_root?: string; nas_host_path?: string; roots: string[]; batch_size: number; scan_min_date?: string | null; ingestion_rules?: unknown; adaptive_polling: { idle_seconds: number; active_seconds: number } };
-  resource_guard?: { cpu_percentage_limit: number; memory_limit_mb: number; concurrency: number };
-  auto_scan?: { enabled: boolean; interval_hours: number };
-  windows_render_mode?: "fallback_only" | "primary";
-  nas_file_activity?: { url?: string; token?: string } | null;
-  windows_render_policy?: WindowsRenderPolicy | null;
-  windows_healthy?: boolean;
-  pending_render_jobs?: number;
-  style_guide_scanning?: { roots: string[] };
-  ai?: {
-    anthropic_api_key?: string;
-    google_ai_api_key?: string;
-    openrouter_api_key?: string;
-    openai_api_key?: string;
-    openai_route?: "direct" | "openrouter";
-    scaledown_api_key?: string;
-    ai_task_models?: Record<string, string>;
-    models?: Array<{ id: string; provider: string; apiModel: string; capabilities: string[] }>;
-    pdf_extraction?: { ai_vision_model_id?: string } | null;
-  };
-}
-
 // Per-root marker write status — included in heartbeat diagnostics
 const markerStatuses: Record<string, { ok: boolean; method?: string; error?: string; at: string }> = {};
 
@@ -654,7 +630,7 @@ async function ensureRootMarkers(
   }
 }
 
-function applyCloudConfig(cfg: CloudConfig) {
+function applyCloudConfig(cfg: HeartbeatConfig) {
   setNasFileActivity(cfg.nas_file_activity ?? null);
   // Hot-reload S3 client if DO Spaces config changed (bucket, region, endpoint, key, secret)
   if (cfg.do_spaces) {
@@ -1342,9 +1318,13 @@ async function processFile(file: FileCandidate) {
       skip_move_detection: skipMoveDetection,
     }));
 
-    if (result.stale_candidates?.length) {
+    // A file that was not taken in has no record: nothing to clean up or render.
+    const action = "action" in result ? result.action : undefined;
+    const assetId = "asset_id" in result ? result.asset_id : undefined;
+
+    if (assetId && "stale_candidates" in result && result.stale_candidates?.length) {
       const mountRoot = (cloudMountRoot || config.nasContainerMountRoot).replace(/\/+$/, "");
-      await retireConfirmedStaleRecords(result.stale_candidates, result.asset_id, file.absolutePath, mountRoot, {
+      await retireConfirmedStaleRecords(result.stale_candidates, assetId, file.absolutePath, mountRoot, {
         stat,
         retire: api.retireStaleAsset,
         warn: (message, details) => logger.warn(message, details),
@@ -1352,7 +1332,7 @@ async function processFile(file: FileCandidate) {
     }
 
     // Update counters based on API response
-    switch (result.action) {
+    switch (action) {
       case "created":
         counters.ingested_new++;
         break;
@@ -1372,11 +1352,12 @@ async function processFile(file: FileCandidate) {
         break; // junk files
     }
 
-    if (result.licensing?.unresolved_licensor) counters.unresolved_licensor++;
-    if (result.licensing?.unresolved_property) counters.unresolved_property++;
+    const licensing = "licensing" in result ? result.licensing : undefined;
+    if (licensing?.unresolved_licensor) counters.unresolved_licensor++;
+    if (licensing?.unresolved_property) counters.unresolved_property++;
 
     // ── Step 4: Queue for Windows render agent ──
-    const isNewOrChanged = result.action === "created" || result.action === "updated" || result.action === "moved";
+    const isNewOrChanged = action === "created" || action === "updated" || action === "moved";
     const queueReason = renderQueueReason({
       defer: !!deferDecision.defer,
       deferReason: deferDecision.reason ?? null,
@@ -1387,14 +1368,14 @@ async function processFile(file: FileCandidate) {
       finalFallbackOnLocalFailure: !!policy?.final_fallback_on_local_failure,
     });
 
-    if (queueReason) {
-      const queued = await requestRender(result.asset_id, file.relativePath, queueReason, {
+    if (queueReason && assetId) {
+      const queued = await requestRender(assetId, file.relativePath, queueReason, {
         queueRender: api.queueRender,
         recordError: (message) => {
           counters.errors++;
           lastError = message;
           fileErrors.add(file.relativePath, message);
-          logger.error("Failed to queue render job", { assetId: result.asset_id, file: file.relativePath, reason: queueReason, error: message });
+          logger.error("Failed to queue render job", { assetId, file: file.relativePath, reason: queueReason, error: message });
         },
       });
       if (queued && deferDecision.defer) pendingRenderJobs++; // local estimate for queue depth guard
@@ -1402,8 +1383,8 @@ async function processFile(file: FileCandidate) {
 
     logger.debug("File processed", {
       file: file.relativePath,
-      action: result.action,
-      assetId: result.asset_id,
+      action,
+      assetId,
     });
   } catch (e) {
     counters.errors++;
@@ -1419,12 +1400,12 @@ async function processFile(file: FileCandidate) {
 // ── Sibling Scan Handler ─────────────────────────────────────────
 
 async function runBlankThumbCleanup(
-  assets: Array<{ id: string; thumbnail_url: string; file_type: string; relative_path: string }>
+  assets: BlankThumbAsset[]
 ): Promise<void> {
   if (isBlankThumbCleanupRunning) return;
   isBlankThumbCleanupRunning = true;
   try {
-    const results: api.BlankThumbCleanupResult[] = [];
+    const results: BlankThumbCleanupResult[] = [];
     for (const asset of assets) {
       try {
         const resp = await fetch(asset.thumbnail_url, { signal: AbortSignal.timeout(10_000) });

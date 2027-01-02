@@ -15,6 +15,7 @@
  * apps/<agent>/src/api-client.ts; only the transport lives here.
  */
 
+import type { AgentAction, AgentMessages } from "./agent-contract.js";
 import { logger } from "./logger.js";
 
 export interface AgentApiTransportOptions {
@@ -35,7 +36,7 @@ export interface AgentApiTransportOptions {
 
 export interface AgentApiTransport {
   /** `attempts` overrides maxAttempts, e.g. 1 for a paid call. HTTP errors carry a numeric `status`. */
-  callApi(action: string, payload?: Record<string, unknown>, timeoutMs?: number, attempts?: number): Promise<Record<string, unknown>>;
+  callApi<A extends AgentAction>(action: A, payload: AgentMessages[A]["request"], timeoutMs?: number, attempts?: number): Promise<AgentMessages[A]["reply"]>;
   /** Heartbeat delay suggestion that grows with consecutive auth failures. */
   suggestedHeartbeatDelayMs(): number;
   /** True once a 401 has been seen and no call has succeeded since. */
@@ -78,12 +79,12 @@ export function createAgentApiTransport(options: AgentApiTransportOptions): Agen
     consecutiveAuthFailures = 0;
   }
 
-  async function callApi(
-    action: string,
-    payload: Record<string, unknown> = {},
+  async function callApi<A extends AgentAction>(
+    action: A,
+    payload: AgentMessages[A]["request"],
     timeoutMs?: number,
     attempts: number = maxAttempts,
-  ): Promise<Record<string, unknown>> {
+  ): Promise<AgentMessages[A]["reply"]> {
     const body = JSON.stringify({ action, ...payload });
     const effectiveTimeoutMs = timeoutMs ?? options.defaultTimeoutMs;
     let lastError: Error | null = null;

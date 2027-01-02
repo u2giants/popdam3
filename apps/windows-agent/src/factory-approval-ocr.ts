@@ -8,6 +8,7 @@
  * Indra missing, the completion call itself) is transient: nothing is recorded
  * and the database lease re-offers the form in 30 minutes, until MAX_ATTEMPTS.
  */
+import type { FactoryApprovalFormJob } from "./common/agent-contract.js";
 import { logger } from "./common/logger.js";
 import { indraPython, ocrPngsWithIndra } from "./common/indra-ocr.js";
 import { parseFactoryApprovalForm, UnsupportedProgramError } from "./common/factory-approval-parse.js";
@@ -133,7 +134,7 @@ function failure(formId: string, ocrText: string | null, error: string): FormRes
 }
 
 /** Read one form. Throws only when saving the result failed (transient; the lease retries). */
-export async function processForm(job: api.FactoryApprovalFormJob, deps: FormDeps = defaultDeps): Promise<void> {
+export async function processForm(job: FactoryApprovalFormJob, deps: FormDeps = defaultDeps): Promise<void> {
   let ocrText: string | null = null;
   let result: FormResult;
   try {
@@ -173,7 +174,7 @@ export async function processForm(job: api.FactoryApprovalFormJob, deps: FormDep
 }
 
 /** Process a batch; one failing job never stops the rest. */
-export async function processBatch(jobs: api.FactoryApprovalFormJob[], deps: FormDeps = defaultDeps): Promise<void> {
+export async function processBatch(jobs: FactoryApprovalFormJob[], deps: FormDeps = defaultDeps): Promise<void> {
   for (const job of jobs) {
     try {
       await processForm(job, deps);

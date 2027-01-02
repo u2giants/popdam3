@@ -1,4 +1,5 @@
 /** Moved out of index.ts (#234) — pure move, no behavior change. */
+import type { SiblingImage, SiblingScanJob } from "../common/agent-contract.js";
 import { stat, readdir } from "node:fs/promises";
 import * as api from "../api-client.js";
 import { logger } from "../common/logger.js";
@@ -56,7 +57,7 @@ export async function listSiblingCandidates(
   return out;
 }
 
-async function executeSiblingScan(request: api.SiblingScanRequest, mountRoot: string): Promise<void> {
+async function executeSiblingScan(request: SiblingScanJob, mountRoot: string): Promise<void> {
   const effectiveMountRoot = mountRoot.replace(/\/+$/, "");
   const folderPath = request.folder_path.replace(/^\/+/, "").replace(/\/+$/, "");
   const absoluteFolder = `${effectiveMountRoot}/${folderPath}`;
@@ -84,7 +85,7 @@ async function executeSiblingScan(request: api.SiblingScanRequest, mountRoot: st
   }
 
   const extensions = new Set((request.extensions || [".jpg", ".jpeg", ".png"]).map(e => e.toLowerCase()));
-  const images: api.SiblingImageResult[] = [];
+  const images: SiblingImage[] = [];
   const candidates = await listSiblingCandidates(resolved, extensions);
 
   for (const { name, rel } of candidates) {
@@ -92,7 +93,7 @@ async function executeSiblingScan(request: api.SiblingScanRequest, mountRoot: st
     try {
       const filePath = `${resolved}/${rel}`;
       const fileStat = await stat(filePath);
-      const result: api.SiblingImageResult = {
+      const result: SiblingImage = {
         filename: name,
         relative_path: `${folderPath}/${rel}`,
         file_size: fileStat.size,
@@ -144,7 +145,7 @@ export async function processSiblingScanRequests(getMountRoot: () => string) {
       const requests = Array.from(
         new Map(
           claims
-            .filter((r): r is api.SiblingScanRequest => r !== null)
+            .filter((r): r is SiblingScanJob => r !== null)
             .map((r) => [r.request_id, r])
         ).values()
       );

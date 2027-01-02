@@ -1,13 +1,8 @@
+import type { AiSentinelScanResult, SentinelAsset } from "./common/agent-contract.js";
 import { resolveUnderRoot } from "./common/path-containment.js";
 import * as api from "./api-client.js";
 import { logger } from "./common/logger.js";
 import { isAiSentinel } from "./ai-sentinel-detect.js";
-
-interface SentinelAsset {
-  id: string;
-  filename: string;
-  relative_path: string;
-}
 
 export async function runAiSentinelScan(
   assets: SentinelAsset[],
@@ -15,7 +10,7 @@ export async function runAiSentinelScan(
 ): Promise<void> {
   logger.info("AI sentinel scan batch starting", { count: assets.length });
 
-  const results: api.AiSentinelScanResult[] = [];
+  const results: AiSentinelScanResult[] = [];
   let sentinelCount = 0;
 
   for (const asset of assets) {
