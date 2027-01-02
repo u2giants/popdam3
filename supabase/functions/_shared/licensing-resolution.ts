@@ -41,6 +41,10 @@ export interface LicensingMaps {
   propertiesByLicensorAndCode: Map<string, SourceIdentity>;
 }
 
+const INGEST_CACHE_TTL_MS = 60_000;
+const INGEST_CACHE_LIMIT = 2_000;
+const ingestCache = new Map<string, { result: LicensingResolution | null; expiresAt: number }>();
+
 function itemKey(styleNumber: string | null, divisionCode: string | null): string {
   return `${divisionCode ?? ""}|${styleNumber}`;
 }
@@ -203,6 +207,36 @@ export async function resolveAuthoritativeLicensing(
   // style number; the folder-derived flag only applies to items ERP lacks.
   if (!parsed) return isLicensed ? emptyResolution("licensed_asset_has_no_parseable_sku", true) : emptyResolution(null, false);
 
+  const result = maps
+    ? await lookupLicensing(db, parsed, maps)
+    : await lookupIngestLicensing(db, parsed);
+  // A missing item has no ERP answer. Apply the folder rule on each call,
+  // even when another folder already looked up the same style and division.
+  return result ?? (isLicensed ? emptyResolution("sku_not_in_coldlion_item_mirror", true) : emptyResolution(null, false));
+}
+
+async function lookupIngestLicensing(db: TypedClient, parsed: ParsedSku): Promise<LicensingResolution | null> {
+  const key = JSON.stringify([parsed.sku, parsed.division_code]);
+  const cached = ingestCache.get(key);
+  if (cached && Date.now() < cached.expiresAt) return cached.result && { ...cached.result };
+
+  // Only completed lookups reach the cache. Reinsert expired keys at the end
+  // so eviction removes the oldest stored answer first.
+  const result = await lookupLicensing(db, parsed);
+  ingestCache.delete(key);
+  if (ingestCache.size >= INGEST_CACHE_LIMIT) {
+    const oldest = ingestCache.keys().next().value;
+    if (oldest !== undefined) ingestCache.delete(oldest);
+  }
+  ingestCache.set(key, { result, expiresAt: Date.now() + INGEST_CACHE_TTL_MS });
+  return result && { ...result };
+}
+
+async function lookupLicensing(
+  db: TypedClient,
+  parsed: ParsedSku,
+  maps?: LicensingMaps,
+): Promise<LicensingResolution | null> {
   let erp: ErpLicensing | null = maps?.erpByStyleAndDivision.get(itemKey(parsed.sku, parsed.division_code)) ?? null;
   if (!maps && parsed.division_code) {
     const { data, error } = await canonicalItems(db)
@@ -227,7 +261,7 @@ export async function resolveAuthoritativeLicensing(
       erp = data?.length === 1 ? data[0] : null;
     }
   }
-  if (!erp) return isLicensed ? emptyResolution("sku_not_in_coldlion_item_mirror", true) : emptyResolution(null, false);
+  if (!erp) return null;
   if (!erp.licensor_code) return { ...emptyResolution(null, false), is_licensed: false };
   if (!erp.division_code || !["CW001", "SP001"].includes(erp.division_code)) {
     // ERP knows the item and files it outside the licensed divisions: not licensed.

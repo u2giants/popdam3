@@ -49,6 +49,12 @@ Evidence: supabase/functions/_shared/db-result.ts
 
 <!-- kb-decision {"id":"popdam3.dropped-database-errors-report-database-failures","kind":"incident","scope":"dropped-database-errors","authority":"application","date":"2026-12-24","status":"settled","source":"docs/architecture.md#supabase-db--edge-functions","terms":["supabase-js error","dropped database error","rowOrThrow","lookup failed is not found"],"bindings":[],"includes":["A supabase-js call never throws, it returns data and error. Wrap a call whose result chooses an outcome in rowOrThrow, okOrThrow or countOrThrow from supabase/functions/_shared/db-result.ts (the worker has its own copy), or write a comment that says why the error may be ignored. scripts/check-dropped-db-errors.mjs lists the calls that do neither. Send at most 100 ids in one filter, because a request address over 8 KB is refused."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+Single-file ingest reuses successful licensing lookups for 60 seconds by Style Number and division, with a 2,000-entry cap. Batch maps bypass the cache. A clean miss can be cached, and the caller still applies its own folder rule. Database failures are retried on the next request.
+
+Evidence: supabase/functions/_shared/licensing-resolution.test.ts
+
+<!-- kb-decision {"id":"popdam3.ingest-licensing-cache-single-file-ingest-licensing-cache","kind":"incident","scope":"ingest-licensing-cache","authority":"application","date":"2027-01-02","status":"settled","source":"docs/architecture.md#supabase-db--edge-functions","terms":["ingest licensing","licensing cache","style number and division","batch maps"],"bindings":[],"includes":["Single-file ingest reuses successful licensing lookups for 60 seconds by Style Number and division, with a 2,000-entry cap. Batch maps bypass the cache. A clean miss can be cached, and the caller still applies its own folder rule. Database failures are retried on the next request."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Bridge Agent
 
 Located in `apps/bridge-agent/`. A TypeScript/Node.js process packaged as a Docker image (`ghcr.io/u2giants/popdam-bridge`, tag `:stable` for production). Runs in Docker on the Synology NAS via a reference compose file in `deploy/synology/`. A second small container, `apps/bridge-updater/`, does the bridge's updates, so that the program that opens design files has no access to Docker (#2039).
