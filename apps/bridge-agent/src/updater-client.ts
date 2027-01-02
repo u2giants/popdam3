@@ -30,6 +30,7 @@ let busy = false;
  * successful "apply" it normally does neither: this container has been replaced by then.
  */
 export async function askUpdater(dir: string, action: "check" | "apply"): Promise<UpdaterStatus> {
+  if (!dir) throw new Error("This installation has no updater container. Install the current docker-compose.yml (docs/deployment.md, Bridge Agent Deployment).");
   if (busy) throw new Error("Another update request is still running");
   busy = true;
   const requestFile = join(dir, "request", "request.json");

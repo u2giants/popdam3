@@ -315,7 +315,7 @@ The Railway worker replaced it. Its source and its live copy are both gone. Do n
 
 **Files**: `apps/bridge-updater/src/updater.ts`, `apps/bridge-agent/src/updater-client.ts`
 
-**Two containers (#2039)**: the bridge opens design files, so it has no Docker socket. It writes a request ("check" or "apply", nothing else) into a volume that `popdam-bridge-updater` can only read; the updater does the work and answers in a volume that the bridge can only read. Never give the bridge the socket back, and never let a request name an image, container or option. An update recreates only the `bridge-agent` service: recreating the updater from within would stop it half-way. For one release, a bridge whose Compose file has no `POPDAM_UPDATER_DIR` still uses the socket itself.
+**Two containers (#2039)**: the bridge opens design files, so it has no Docker socket. It writes a request ("check" or "apply", nothing else) into a volume that `popdam-bridge-updater` can only read; the updater does the work and answers in a volume that the bridge can only read. Never give the bridge the socket back, and never let a request name an image, container or option. An update recreates only the `bridge-agent` service: recreating the updater from within would stop it half-way.
 
 **Why**: A 2026-09-03 update incident proved that synthesizing a replacement with `docker run` is unsafe. A bad image first crash-looped; the fallback then detached the replacement from Compose, inherited host-specific configuration, and created repeated name conflicts. The recovery was prolonged further by a stale saved environment and an unsupported Synology CPU limit in the reference Compose file.
 

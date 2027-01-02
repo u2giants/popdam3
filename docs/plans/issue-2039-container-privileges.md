@@ -24,11 +24,11 @@ A fresh session starts at the first open row.
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
 | 1 | Write down today's update behaviour | ✅ done | lead-only | 8 tests of the unchanged code, now in `self-update.test.ts`; [PR 2638](https://github.com/u2giants/popdam3/pull/2638) |
-| 2 | Build the updater | 🟨 built and proved with real Docker, not merged | lead-only | [PR 2642](https://github.com/u2giants/popdam3/pull/2642); [real-Docker run](https://github.com/u2giants/popdam3/actions/runs/52031295378) |
-| 3 | Switch the bridge to the updater | 🟨 built, not installed | lead-only | 1.17.26 in [PR 2638](https://github.com/u2giants/popdam3/pull/2638), then 1.17.27 without a Docker client; folder markers also had a Docker fallback, which 1.17.27 removes |
-| 4 | Lower the bridge's rights | 🟨 built, not checked on the NAS share | lead-only | Stays root, because staff files have mixed owners; keeps only CHOWN, DAC_OVERRIDE, FOWNER and FSETID. Same owner and rights in the [real-Docker run](https://github.com/u2giants/popdam3/actions/runs/52031295378) |
-| 5 | Run the embedding service as an ordinary user | 🟨 built, not deployed | helper-ok | [PR 2644](https://github.com/u2giants/popdam3/pull/2644); [trial build](https://github.com/u2giants/popdam3/actions/runs/52031418513) |
-| 6 | Check build downloads | 🟨 built, not merged | helper-ok | Docker client and Compose come from images pinned by digest, not from downloads; [PR 2642](https://github.com/u2giants/popdam3/pull/2642) |
+| 2 | Build the updater | ✅ done | lead-only | [PR 2642](https://github.com/u2giants/popdam3/pull/2642); the image can be pulled without a sign-in; [real-Docker run](https://github.com/u2giants/popdam3/actions/runs/52031295378) |
+| 3 | Switch the bridge to the updater | 🟨 in progress | lead-only | 1.17.26 installed December 26, 2026 ([PR 2638](https://github.com/u2giants/popdam3/pull/2638)), still updating the old way until the set-up file on the file server is changed; then 1.17.27 without a Docker client ([PR 2665](https://github.com/u2giants/popdam3/pull/2665)); then the set-up file for new installations |
+| 4 | Lower the bridge's rights | 🟨 built, not checked on the design share | lead-only | Stays root, because staff files have mixed owners; keeps only CHOWN, DAC_OVERRIDE, FOWNER and FSETID. Same owner and rights in the [real-Docker run](https://github.com/u2giants/popdam3/actions/runs/52031295378) |
+| 5 | Run the embedding service as an ordinary user | ✅ done | helper-ok | [PR 2644](https://github.com/u2giants/popdam3/pull/2644); [live proof](https://github.com/u2giants/popdam3/issues/2039#issuecomment-8110568382) |
+| 6 | Check build downloads | ✅ done | helper-ok | Docker client and Compose come from images pinned by digest, not from downloads; [PR 2642](https://github.com/u2giants/popdam3/pull/2642). The bridge's own download goes away with 1.17.27 |
 | 7 | Prove it live | ⬜ open | lead-only | none yet |
 
 ## 1. The goal

@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, chownSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, chownSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -124,24 +124,12 @@ writeFileSync(`${PROJECT}/.env`, [
   `POPDAM_SERVER_URL=http://${gateway}:${server.address().port}`, "AGENT_KEY=test", "SCAN_ROOTS=/mnt/nas/mac", "NAS_CONTAINER_MOUNT_ROOT=/mnt/nas/mac", "",
 ].join("\n"));
 
-/** The Compose file as it was up to bridge 1.17.x: the bridge itself holds the socket. */
-const OLD_COMPOSE = `services:
-  bridge-agent:
-    image: ${BRIDGE}
-    container_name: popdam-bridge
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      POPDAM_CONTAINER_NAME: popdam-bridge
-      POPDAM_COMPOSE_PATH: /app/compose/docker-compose.yml
-    volumes:
-      - /volume1/mac:/mnt/nas/mac
-      - /volume1/styleguides:/mnt/nas/styleguides:ro
-      - ${PROJECT}/data:/data
-      - ${PROJECT}:/app/compose:ro
-      - /var/run/docker.sock:/var/run/docker.sock
-`;
-const NEW_COMPOSE = readFileSync(join(REPO, "deploy/synology/docker-compose.yml"), "utf8");
+writeFileSync(`${PROJECT}/docker-compose.yml`, readFileSync(join(REPO, "deploy/synology/docker-compose.yml"), "utf8"));
+// As on the NAS: both files belong to a person, and nobody else may read them.
+for (const file of [".env", "docker-compose.yml"]) {
+  chownSync(`${PROJECT}/${file}`, 1033, 100);
+  chmodSync(`${PROJECT}/${file}`, 0o600);
+}
 
 /** Exactly one bridge, made by the original project, up at the first try. */
 function assertOneBridge() {
@@ -152,23 +140,6 @@ function assertOneBridge() {
   assert.equal(RestartCount, 0);
   assert.equal(Config.Labels["com.docker.compose.project"], "popdam");
   assert.equal(Config.Labels["com.docker.compose.project.working_dir"], PROJECT);
-}
-
-/** What the bridge leaves behind when it makes, changes, copies and moves staff files: owner, group, rights, time. */
-function fileTraces() {
-  rmSync(`${DESIGNS}/staff`, { recursive: true, force: true });
-  mkdirSync(`${DESIGNS}/staff`);
-  for (const name of ["changed", "copied", "moved"]) {
-    writeFileSync(`${DESIGNS}/staff/${name}`, "made up");
-    chmodSync(`${DESIGNS}/staff/${name}`, 0o2640);
-    chownSync(`${DESIGNS}/staff/${name}`, 1033, 100);
-  }
-  chmodSync(`${DESIGNS}/staff`, 0o750);
-  chownSync(`${DESIGNS}/staff`, 1024, 100);
-  docker("exec", "popdam-bridge", "sh", "-ec", `cd /mnt/nas/mac/staff
-    touch -d 2026-01-02T03:04:05Z changed copied moved
-    echo made > made; echo made > created; echo changed >> changed; cp -p copied copy; mv moved moved-here; chown 1033:100 created; chmod 2660 created`);
-  return run("stat", ["-c", "%n %u:%g %a", "made", "created", "changed", "copied", "copy", "moved-here", "."], { cwd: `${DESIGNS}/staff` });
 }
 
 /** Presses "Update" with an image that cannot start, and returns how that leaves the machine. */
@@ -187,49 +158,27 @@ async function failedStart(name) {
 }
 
 try {
-  step("old Compose file, published bridge, and an image that cannot start: how today's updater leaves it");
-  writeFileSync(`${PROJECT}/docker-compose.yml`, OLD_COMPOSE);
+  step("today's published bridge, without the Docker socket");
   publish("published", { program: "published" });
   compose("up", "-d");
   await runs("published");
-  assertOneBridge();
-  const oldOutcome = await failedStart("broken-old");
-  console.log(oldOutcome);
-
-  step("old Compose file: today's bridge installs this checkout's bridge the old way");
-  publish("published", { program: "published" });
-  compose("up", "-d", "--pull", "always", "--force-recreate");
-  await runs("published");
-  publish("build-a");
-  press("apply_update");
-  await runs("build-a");
-  assertOneBridge();
-  const oldTraces = fileTraces();
-
-  step("the one-time change to the new Compose file");
-  writeFileSync(`${PROJECT}/docker-compose.yml`, NEW_COMPOSE);
-  docker("tag", "e2e/build-a", BRIDGE);
-  compose("up", "-d");
-  await runs("build-a");
   assertOneBridge();
   assert.ok(!JSON.stringify(inspect("popdam-bridge").Mounts).includes("docker.sock"), "the bridge has no Docker socket");
   assert.ok(run("docker", ["exec", "popdam-bridge", "test", "-e", "/var/run/docker.sock"], { fails: true }));
-
-  step("files made and moved by the bridge look the same as before");
-  const newTraces = fileTraces();
-  console.log(newTraces);
-  assert.equal(newTraces, oldTraces);
+  // The updater cannot read the secrets itself and need not: Compose reads them in its one-shot container.
+  assert.ok(run("docker", ["exec", "popdam-bridge-updater", "cat", "/project/.env"], { fails: true }), "the updater cannot read .env");
 
   step("a check finds the next build");
-  publish("build-b");
+  publish("build-a");
   press("check_update");
   const checked = await until("the result of the check", () => reports[0]);
   assert.equal(checked.update_available, true);
   assert.equal(checked.current_digest, inspect("popdam-bridge").Image);
 
-  for (const build of ["build-b", "build-c"]) {
+  // The first is installed by the published bridge, the second by this checkout's.
+  for (const build of ["build-a", "build-b"]) {
     step(`the updater installs ${build}`);
-    if (build !== "build-b") publish(build);
+    if (build !== "build-a") publish(build);
     const updaterBefore = inspect("popdam-bridge-updater").Id;
     press("apply_update");
     await runs(build);
@@ -253,16 +202,16 @@ try {
   docker("start", "e2e-registry");
   await sleep(2_000);
 
-  step("an image that cannot start ends as it did with the old updater");
-  assert.deepEqual(await failedStart("broken-new"), oldOutcome);
+  step("an image that cannot start is left ready to repair, as before the updater existed");
+  assert.deepEqual(await failedStart("broken"), { name: "popdam-bridge", state: "created" });
   const status = JSON.parse(docker("exec", "popdam-bridge-updater", "cat", "/status/status.json"));
   assert.equal(status.state, "failed");
   console.log(status.error);
 
   step("the documented way back: a good image and Compose");
-  publish("build-d");
+  publish("build-c");
   compose("up", "-d", "--pull", "always", "--no-deps", "--force-recreate", "bridge-agent");
-  await runs("build-d");
+  await runs("build-c");
   assertOneBridge();
 
   console.log("\nAll update steps passed.");
