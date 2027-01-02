@@ -154,7 +154,8 @@ describe("single-ingest licensing cache", () => {
   it("looks up the same style again for another division", async () => {
     const style = "CACHE-DIVISION";
     const { read, resolve } = setup(unlicensedItem(style), {
-      ...unlicensedItem(style, "SP001"), licensor_code: "TEST",
+      ...unlicensedItem(style, "SP001"),
+      licensor_code: "TEST",
     });
     expect((await resolve(true, parsed(style))).is_licensed).toBe(false);
     const licensed = await resolve(false, { sku: style, division_code: "SP001" } as never);

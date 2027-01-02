@@ -207,9 +207,7 @@ export async function resolveAuthoritativeLicensing(
   // style number; the folder-derived flag only applies to items ERP lacks.
   if (!parsed) return isLicensed ? emptyResolution("licensed_asset_has_no_parseable_sku", true) : emptyResolution(null, false);
 
-  const result = maps
-    ? await lookupLicensing(db, parsed, maps)
-    : await lookupIngestLicensing(db, parsed);
+  const result = maps ? await lookupLicensing(db, parsed, maps) : await lookupIngestLicensing(db, parsed);
   // A missing item has no ERP answer. Apply the folder rule on each call,
   // even when another folder already looked up the same style and division.
   return result ?? (isLicensed ? emptyResolution("sku_not_in_coldlion_item_mirror", true) : emptyResolution(null, false));

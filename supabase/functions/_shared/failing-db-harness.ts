@@ -97,7 +97,9 @@ export class FailingDb {
     const run = () => {
       if (tooLong) return { data: null, count: null, error: { code: "414", message: "URI too long" } };
       const rows = this.rows(table);
-      if (this.failing(op, table, [projection, ...values, ...payload.flatMap((row) => Object.values(row))])) return { data: null, count: null, error: DB_ERROR };
+      if (this.failing(op, table, [projection, ...values, ...payload.flatMap((row) => Object.values(row))])) {
+        return { data: null, count: null, error: DB_ERROR };
+      }
       let hit = rows.filter((row) => tests.every((test) => test(row)));
       if (op === "insert") {
         hit = payload.map((row, i) => ({ id: `${table}-${rows.length + i}`, ...row }));
@@ -121,9 +123,11 @@ export class FailingDb {
       if (op !== "select" && !returning) return { data: null, count, error: null };
       const fields = [...projection.matchAll(/(\w+):(\w+)->(\w+)/g)];
       const page = hit.slice(skip, skip + cap);
-      const data = structuredClone(fields.length && fields.length === projection.split(",").length
-        ? page.map((row) => Object.fromEntries(fields.map(([, alias, column, key]) => [alias, (row[column] as Row | null | undefined)?.[key] ?? null])))
-        : page);
+      const data = structuredClone(
+        fields.length && fields.length === projection.split(",").length
+          ? page.map((row) => Object.fromEntries(fields.map(([, alias, column, key]) => [alias, (row[column] as Row | null | undefined)?.[key] ?? null])))
+          : page,
+      );
       if (one && (data.length > 1 || (one === "single" && data.length === 0))) {
         return { data: null, count, error: { code: "PGRST116", message: "not one row" } };
       }
