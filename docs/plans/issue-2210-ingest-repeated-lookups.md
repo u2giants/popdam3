@@ -21,11 +21,17 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Measure again | ⬜ open | lead-only | none yet |
-| 2 | Read two flags, and use the picture already loaded | ⬜ open | lead-only | none yet |
-| 3 | Remember licensing answers for a minute | ⬜ open | helper-ok | none yet |
+| 1 | Measure again | Measured | lead-only | [Production figures and decision](https://github.com/u2giants/popdam3/issues/2210#issuecomment-8313199398) |
+| 2 | Read two flags, and use the picture already loaded | Implemented locally | lead-only | Agent API router tests cover a fresh stop, text flags, a failed read, and a picture saved during intake. |
+| 3 | Remember licensing answers for a minute | Implemented locally | helper-ok | Licensing tests cover repeat reads, divisions, failures, expiry, eviction, independent copies, and batch maps. |
 
 - [ ] live proof
+
+The database snapshot covers 6.774958 days after the December 26, 2026, 6:22:57 PM EST reset. The ingest-specific existing-file lookup averaged 10,235.19 calls per day. The six complete scan days averaged 10,424 successful ingest outcomes per day. Both exceed the 5,000 cutoff. The request logs combine ingest with other agent actions, so the ingest-only average duration is unavailable.
+
+The ingest router now calls `_shared/agent-handlers/ingest.ts`. Its stop check still rejects only a JSON boolean true, and a failed read stops intake. Existing and moved files use the picture already loaded, and store a picture error only while the picture column is null.
+
+The licensing resolver has two application callers. Single-file intake accepts the plan's 60-second freshness window. Admin metadata rederivation uses batch maps, which bypass the ingest cache. The cache keeps up to 2,000 completed answers, discards the oldest when full, and applies the current file's folder rule to a missing item on every call. [Division governs the Licensor and Property codes](https://github.com/popcre/shared-db/blob/main/docs/business-rules/merchandise-and-product-taxonomy.md#division-changes-the-meaning). The tests include a licensed result within its division and an unlicensed result for the same style in another division.
 
 ## 1. The goal
 
@@ -45,7 +51,7 @@ On December 24, 2026 the owner asked for a performance review of this repository
 
 **In:**
 
-- `handleIngest` in `supabase/functions/agent-api/index.ts`.
+- `handleIngest` in `supabase/functions/_shared/agent-handlers/ingest.ts`, reached through the Agent API router.
 - `resolveAuthoritativeLicensing` in `supabase/functions/_shared/licensing-resolution.ts`.
 
 **NOT in this plan:**

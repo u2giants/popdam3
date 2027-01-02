@@ -37,6 +37,7 @@ type ExistingAssetRow = {
   is_deleted: boolean | null;
   last_seen_at: string;
   thumbnail_url: string | null;
+  thumbnail_error: string | null;
   quick_hash: string | null;
   quick_hash_version: number | null;
   content_sha256: string | null;
@@ -55,14 +56,13 @@ export async function handleIngest(
     const agentReg = rowOrThrow(
       await db
         .from("agent_registrations")
-        .select("metadata")
+        .select("force_stop:metadata->force_stop, scan_abort:metadata->scan_abort")
         .eq("id", agentId)
         .maybeSingle(),
       "the agent's status record",
     );
 
-    const meta = (agentReg?.metadata as Record<string, unknown>) || {};
-    if (meta.force_stop === true || meta.scan_abort === true) {
+    if (agentReg?.force_stop === true || agentReg?.scan_abort === true) {
       return json(
         {
           ok: false,
@@ -254,26 +254,33 @@ export async function handleIngest(
   // ColdLion may no longer have an item whose division it gave us earlier.
   keepKnownDivision(skuFields, existingByHash ?? existingByPath);
 
+  const recordThumbnailError = async (
+    asset: { id: string; thumbnail_url?: unknown; thumbnail_error?: unknown },
+    lastSeenAt?: string,
+  ) => {
+    if (thumbnailUrl || !thumbnailError || asset.thumbnail_url || asset.thumbnail_error === thumbnailError) return;
+    // A renderer can save a picture after intake loads the asset.
+    okOrThrow(
+      await db.from("assets").update({
+        thumbnail_error: thumbnailError,
+        ...(lastSeenAt ? { last_seen_at: lastSeenAt } : {}),
+      }).eq("id", asset.id).is("thumbnail_url", null),
+      "the file's thumbnail error",
+    );
+  };
+
   if (existingByHash) {
     const oldPath = existingByHash.relative_path;
     const reDerived = await deriveMetadataFromPath(relativePath, db);
     if (licensing.is_licensed != null) reDerived.is_licensed = licensing.is_licensed;
 
-    // Thumbnail logic: protect existing working thumbnails from being overwritten by errors
     const thumbMove: AssetUpdate = {};
     if (thumbnailUrl) {
       thumbMove.thumbnail_url = thumbnailUrl;
       thumbMove.hires_url = hiresUrl;
       thumbMove.thumbnail_error = null;
-    } else if (thumbnailError) {
-      const current = rowOrThrow(
-        await db.from("assets").select("thumbnail_url").eq("id", existingByHash.id).maybeSingle(),
-        "the file's thumbnail",
-      );
-      if (!current?.thumbnail_url) {
-        thumbMove.thumbnail_error = thumbnailError;
-      }
     }
+    await recordThumbnailError(existingByHash);
 
     const moveUpdates: AssetUpdate = {
       relative_path: relativePath,
@@ -324,25 +331,11 @@ export async function handleIngest(
   // ── 2) Update existing by path ──
 
   if (existingByPath) {
-    // Thumbnail update logic:
-    // - If incoming has a thumbnailUrl, ALWAYS overwrite (successful generation)
-    // - If incoming has only a thumbnailError, only set it if there's no existing working thumbnail
     const thumbnailFields: AssetUpdate = {};
     if (thumbnailUrl) {
-      // Always overwrite with a working thumbnail
       thumbnailFields.thumbnail_url = thumbnailUrl;
       thumbnailFields.hires_url = hiresUrl;
       thumbnailFields.thumbnail_error = null;
-    } else if (thumbnailError) {
-      // Only set error if asset doesn't already have a working thumbnail
-      // Fetch current thumbnail_url to check
-      const currentAsset = rowOrThrow(
-        await db.from("assets").select("thumbnail_url").eq("id", existingByPath.id).maybeSingle(),
-        "the file's thumbnail",
-      );
-      if (!currentAsset?.thumbnail_url) {
-        thumbnailFields.thumbnail_error = thumbnailError;
-      }
     }
     // Edited content without a new picture: let the render queue accept the file again.
     const pictureOutOfDate = !thumbnailUrl && contentChanged(existingByPath, {
@@ -417,6 +410,8 @@ export async function handleIngest(
         if (resetErr) console.error(`ingest: render failure reset for ${existingByPath.id}: ${resetErr.message}`);
       }
     }
+
+    await recordThumbnailError(existingByPath, Object.keys(updateDiff).length === 0 ? updateFields.last_seen_at ?? undefined : undefined);
 
     // processing_queue inserts removed — AI tagging is now handled by the Railway worker
 

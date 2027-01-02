@@ -72,7 +72,7 @@ export class FailingDb {
       return Promise.resolve({ data: structuredClone(this.rpcs[name]?.(args) ?? null), error: null });
     },
     from: (table: string) => this.query(table),
-    schema: () => ({ from: (table: string) => this.query(table), rpc: (name: string, args?: Row) => this.client.rpc(name, args) }),
+    schema: (_schema?: string) => ({ from: (table: string) => this.query(table), rpc: (name: string, args?: Row) => this.client.rpc(name, args) }),
   };
 
   private query(table: string) {
@@ -81,6 +81,7 @@ export class FailingDb {
     let conflict = "id";
     let returning = false;
     let head = false;
+    let projection = "";
     let one: "single" | "maybeSingle" | undefined;
     let cap = Infinity;
     let skip = 0;
@@ -96,7 +97,9 @@ export class FailingDb {
     const run = () => {
       if (tooLong) return { data: null, count: null, error: { code: "414", message: "URI too long" } };
       const rows = this.rows(table);
-      if (this.failing(op, table, [...values, ...payload.flatMap((row) => Object.values(row))])) return { data: null, count: null, error: DB_ERROR };
+      if (this.failing(op, table, [projection, ...values, ...payload.flatMap((row) => Object.values(row))])) {
+        return { data: null, count: null, error: DB_ERROR };
+      }
       let hit = rows.filter((row) => tests.every((test) => test(row)));
       if (op === "insert") {
         hit = payload.map((row, i) => ({ id: `${table}-${rows.length + i}`, ...row }));
@@ -118,7 +121,13 @@ export class FailingDb {
       if (sorts.length) hit = [...hit].sort((a, b) => sorts.reduce((result, sort) => result || sort(a, b), 0));
       const count = hit.length;
       if (op !== "select" && !returning) return { data: null, count, error: null };
-      const data = structuredClone(hit.slice(skip, skip + cap));
+      const fields = [...projection.matchAll(/(\w+):(\w+)->(\w+)/g)];
+      const page = hit.slice(skip, skip + cap);
+      const data = structuredClone(
+        fields.length && fields.length === projection.split(",").length
+          ? page.map((row) => Object.fromEntries(fields.map(([, alias, column, key]) => [alias, (row[column] as Row | null | undefined)?.[key] ?? null])))
+          : page,
+      );
       if (one && (data.length > 1 || (one === "single" && data.length === 0))) {
         return { data: null, count, error: { code: "PGRST116", message: "not one row" } };
       }
@@ -126,7 +135,7 @@ export class FailingDb {
     };
     // deno-lint-ignore no-explicit-any
     const api: any = {
-      select: (_columns?: string, options?: { head?: boolean }) => (returning = true, head = options?.head === true, api),
+      select: (columns = "", options?: { head?: boolean }) => (projection = columns, returning = true, head = options?.head === true, api),
       insert: (value: Row | Row[]) => (op = "insert", payload = structuredClone([value].flat() as Row[]), api),
       upsert: (value: Row | Row[], options?: { onConflict?: string }) => (
         op = "upsert", payload = structuredClone([value].flat() as Row[]), conflict = options?.onConflict ?? (table === "admin_config" ? "key" : "id"), api

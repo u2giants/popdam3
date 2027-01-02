@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { FailingDb } from "./failing-db-harness.ts";
 import { type LicensingMaps, loadAuthoritativeLicensingMaps, resolveAuthoritativeLicensing } from "./licensing-resolution.ts";
 
 const parsed = (sku: string) => ({ sku, division_code: "CW001" }) as never;
@@ -89,7 +90,7 @@ describe("resolveAuthoritativeLicensing", () => {
       expect(r).toMatchObject(kept);
     });
 
-    it("keeps it on a re-scan too, where each answer is looked up live", async () => {
+    it("keeps it on a re-scan using the single-item lookup", async () => {
       const db = fakeDb({
         style_groups: [marvelProduct],
         plm_item_list: [{ style_number: "SKU1", ...erp }],
@@ -123,6 +124,99 @@ describe("resolveAuthoritativeLicensing", () => {
       await expect(resolveAuthoritativeLicensing(fakeDb({}, { message: "down" }), true, parsed("SKU1"), conflictMaps()))
         .rejects.toThrow("Product licensing lookup failed: down");
     });
+  });
+});
+
+describe("single-ingest licensing cache", () => {
+  function setup(...items: Record<string, unknown>[]) {
+    const db = new FailingDb({ plm_item_list: items });
+    const read = vi.spyOn(db.client, "schema");
+    const resolve = (isLicensed: boolean, item: ReturnType<typeof parsed>, batch?: LicensingMaps) =>
+      resolveAuthoritativeLicensing(db.client as never, isLicensed, item, batch);
+    return { db, read, resolve };
+  }
+
+  const unlicensedItem = (style_number: string, division_code = "CW001") => ({ style_number, division_code, licensor_code: null });
+
+  it("reuses a successful lookup and returns independent copies", async () => {
+    const { read, resolve } = setup(unlicensedItem("CACHE-COPY"));
+    const item = parsed("CACHE-COPY");
+    const first = await resolve(true, item);
+    expect(first.is_licensed).toBe(false);
+    first.is_licensed = true;
+    const second = await resolve(true, item);
+    expect(second.is_licensed).toBe(false);
+    second.is_licensed = true;
+    expect((await resolve(true, item)).is_licensed).toBe(false);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("looks up the same style again for another division", async () => {
+    const style = "CACHE-DIVISION";
+    const { read, resolve } = setup(unlicensedItem(style), {
+      ...unlicensedItem(style, "SP001"),
+      licensor_code: "TEST",
+    });
+    expect((await resolve(true, parsed(style))).is_licensed).toBe(false);
+    const licensed = await resolve(false, { sku: style, division_code: "SP001" } as never);
+    expect(licensed).toMatchObject({ is_licensed: true, licensor_code: "TEST" });
+    expect(read.mock.calls.filter(([schema]) => schema === "api")).toHaveLength(2);
+  });
+
+  it("reports a database failure and retries the lookup", async () => {
+    const { db, read, resolve } = setup(unlicensedItem("CACHE-RETRY"));
+    const item = parsed("CACHE-RETRY");
+    db.fail("select", "plm_item_list");
+    await expect(resolve(true, item)).rejects.toThrow("Authoritative ColdLion item lookup failed");
+    db.recover();
+    expect((await resolve(true, item)).is_licensed).toBe(false);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("refetches after 60 seconds", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100_000);
+    try {
+      const { read, resolve } = setup(unlicensedItem("CACHE-TTL"));
+      const item = parsed("CACHE-TTL");
+      await resolve(true, item);
+      clock.mockReturnValue(159_999);
+      await resolve(true, item);
+      expect(read).toHaveBeenCalledTimes(1);
+      clock.mockReturnValue(160_001);
+      await resolve(true, item);
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("can remember a missing item without sharing the folder's answer", async () => {
+    const { read, resolve } = setup();
+    const item = parsed("CACHE-MISSING");
+    expect(await resolve(true, item)).toMatchObject({ reason: "sku_not_in_coldlion_item_mirror", unresolved_licensor: true });
+    expect(await resolve(false, item)).toMatchObject({ reason: null, unresolved_licensor: false });
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores the ingest cache when batch maps are supplied and leaves the cached answer intact", async () => {
+    const style = "CACHE-MAPS";
+    const { read, resolve } = setup(unlicensedItem(style));
+    const item = parsed(style);
+    expect((await resolve(true, item)).is_licensed).toBe(false);
+    const batch = maps({ licensor_code: null, property_code: null });
+    expect(await resolve(true, item, batch)).toMatchObject({ reason: "sku_not_in_coldlion_item_mirror" });
+    expect((await resolve(true, item)).is_licensed).toBe(false);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("evicts the oldest answer when more than 2,000 styles are read", async () => {
+    const { read, resolve } = setup();
+    for (let i = 0; i <= 2_000; i++) await resolve(false, parsed(`CACHE-LIMIT-${i}`));
+    expect(read).toHaveBeenCalledTimes(4_002);
+    await resolve(false, parsed("CACHE-LIMIT-1"));
+    expect(read).toHaveBeenCalledTimes(4_002);
+    await resolve(false, parsed("CACHE-LIMIT-0"));
+    expect(read).toHaveBeenCalledTimes(4_004);
   });
 });
 

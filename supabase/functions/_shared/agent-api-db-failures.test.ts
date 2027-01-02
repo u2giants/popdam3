@@ -293,13 +293,6 @@ describe("batch jobs", () => {
 });
 
 describe("requests and settings", () => {
-  it("ingest stops when the stop flags cannot be read", async () => {
-    const db = database().fail("select", "agent_registrations", "agent-1");
-    const answer = await call("ingest", { relative_path: "x/a.ai", filename: "a.ai" });
-    expect(answer).toMatchObject({ status: 500, body: { error: "Could not read the agent's status record (database error 57014)." } });
-    expect(db.writes).toEqual([]);
-  });
-
   it("claim-hygiene-scan and complete-sibling-scan report a failed read", async () => {
     database().fail("rpc", "claim_agent_requests").fail("rpc", "finish_agent_request");
     expect((await call("claim-hygiene-scan")).status).toBe(500);
@@ -509,7 +502,7 @@ describe("other reports", () => {
   });
 });
 
-describe("ingest file identity number (#2207)", () => {
+describe("ingest", () => {
   // The bridge sends the inode as text; the database API returns the stored number as a number.
   const file = {
     relative_path: "Decor/Synthetic/Sheet A.ai",
@@ -534,6 +527,54 @@ describe("ingest file identity number (#2207)", () => {
     return db;
   }
   const assetUpdates = (db: FailingDb) => db.writes.filter((write) => write.name === "assets" && write.op === "update");
+
+  const stopProjection = "force_stop:metadata->force_stop, scan_abort:metadata->scan_abort";
+
+  it.each(["force_stop", "scan_abort"])("reads %s again for the next file and stops on boolean true", async (flag) => {
+    const db = database().fail("select", "agent_registrations", "metadata");
+    expect((await call("ingest", file)).body.action).toBe("created");
+    (db.rows("agent_registrations")[0].metadata as Record<string, unknown>)[flag] = true;
+    db.writes.length = 0;
+    expect((await call("ingest", file)).status).toBe(403);
+    expect(db.writes).toEqual([]);
+  });
+
+  it.each([false, undefined, "false", "true"])("allows stop flags stored as %s", async (value) => {
+    database({ agent_registrations: [{ ...agent("bridge"), metadata: { force_stop: value, scan_abort: value } }] });
+    expect((await call("ingest", file)).body.action).toBe("created");
+  });
+
+  it("stops when the stop flags cannot be read", async () => {
+    const db = database().fail("select", "agent_registrations", stopProjection);
+    const answer = await call("ingest", file);
+    expect(answer).toMatchObject({ status: 500, body: { error: "Could not read the agent's status record (database error 57014)." } });
+    expect(db.writes).toEqual([]);
+  });
+
+  it.each([false, true])("only records a thumbnail error if the picture is still missing (saved concurrently: %s)", async (savedConcurrently) => {
+    const db = await settled(123456);
+    const row = db.rows("assets")[0];
+    Object.assign(row, { thumbnail_url: null, thumbnail_error: null });
+    db.fail("select", "assets", "thumbnail_url");
+    const from = db.client.from;
+    vi.spyOn(db.client, "from").mockImplementation((table) => {
+      const query = from(table);
+      const update = query.update;
+      query.update = (changes: Record<string, unknown>) => {
+        if (savedConcurrently && table === "assets" && changes.thumbnail_error) {
+          row.thumbnail_url = "https://example.test/picture.jpg";
+        }
+        return update(changes);
+      };
+      return query;
+    });
+
+    const result = await call("ingest", { ...file, file_size: 20, thumbnail_error: "picture unavailable" });
+    expect(result.body.action).toBe("updated");
+    expect(row.file_size).toBe(20);
+    expect(row.thumbnail_error).toBe(savedConcurrently ? null : "picture unavailable");
+    expect(row.thumbnail_url).toBe(savedConcurrently ? "https://example.test/picture.jpg" : null);
+  });
 
   it("an unchanged file writes nothing when its stored number is a number", async () => {
     const db = await settled(123456);
