@@ -10,7 +10,8 @@
  */
 
 import { readdir, stat } from "node:fs/promises";
-import { join, extname, basename, relative } from "node:path";
+import { join, dirname, extname, basename, relative } from "node:path";
+import type { Dirent } from "node:fs";
 import { config } from "./config.js";
 import { inodeKey, volumeKeyOf } from "./nas-file-identity.js";
 import { logger } from "./common/logger.js";
@@ -42,6 +43,34 @@ export function isCompViewFilename(filename: string): boolean {
 
 export function isPdfCandidate(filename: string): boolean {
   return !isFilenameExcludedByRules(filename, activeRules) && matchesPdfRules(filename, activeRules);
+}
+
+function isEligiblePdfSibling(entry: Dirent, dir: string): boolean {
+  // The style-folder exception requires a folder without an Illustrator or
+  // Photoshop file, so a PDF beside an Illustrator candidate needs a keyword.
+  return entry.isFile() && extname(entry.name).toLowerCase() === ".pdf" &&
+    isPdfCandidate(entry.name) && !shouldSkipPath(join(dir, entry.name)) &&
+    !dir.split(/[\\/]/).some((segment) => isFolderExcludedByRules(segment, activeRules));
+}
+
+function lowercaseStem(filename: string): string {
+  return basename(filename, extname(filename)).toLowerCase();
+}
+
+// Recheck after discovery in case a PDF arrived before the Illustrator ingest.
+export async function findEligiblePdfSibling(aiPath: string): Promise<string | undefined> {
+  const stem = lowercaseStem(aiPath);
+  if (!isPdfCandidate(`${stem}.pdf`)) return;
+  const dir = dirname(aiPath);
+  try {
+    const entries = await readdir(dir, { withFileTypes: true });
+    const sibling = entries.find((entry) =>
+      lowercaseStem(entry.name) === stem && isEligiblePdfSibling(entry, dir)
+    );
+    return sibling && join(dir, sibling.name);
+  } catch {
+    // An unreadable or removed directory does not establish an eligible sibling.
+  }
 }
 
 export interface FileCandidate {
@@ -158,12 +187,11 @@ async function* scanDirectory(
     return;
   }
 
-  // Build a set of lowercased PDF basenames in this directory so we can skip
-  // .ai files that have a same-named .pdf sibling (PDF is the canonical form).
+  // Only a PDF that passes the ingestion rules takes precedence over an .ai.
   const pdfBasenames = new Set(
     entries
-      .filter((e) => extname(e.name).toLowerCase() === ".pdf")
-      .map((e) => e.name.toLowerCase().replace(/\.[^.]+$/, "")),
+      .filter((entry) => isEligiblePdfSibling(entry, dirPath))
+      .map((entry) => lowercaseStem(entry.name)),
   );
 
   // A style's own folder with no .ai/.psd: its PDFs are the design, whatever their name.
@@ -239,15 +267,10 @@ async function* scanDirectory(
       continue;
     }
 
-    // Skip .ai files when a same-named .pdf sibling exists in the same directory.
-    // The PDF is the canonical distributable; the .ai is the editable source.
-    if (ext === ".ai") {
-      const aiBase = entry.name.toLowerCase().replace(/\.[^.]+$/, "");
-      if (pdfBasenames.has(aiBase)) {
-        counters.rejected_ai_has_pdf_sibling++;
-        logger.debug("Skipping .ai with .pdf sibling", { file: fullPath });
-        continue;
-      }
+    if (ext === ".ai" && pdfBasenames.has(lowercaseStem(entry.name))) {
+      counters.rejected_ai_has_pdf_sibling++;
+      logger.debug("Skipping .ai with eligible .pdf sibling", { file: fullPath });
+      continue;
     }
 
     counters.files_checked++;

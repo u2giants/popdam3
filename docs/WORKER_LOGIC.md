@@ -152,6 +152,12 @@ Files older than `SCAN_MIN_DATE` are skipped, except the sheets `check-changed` 
 
 ## 4) Filesystem Scanning Rules (No Silent Failures)
 
+The bridge scan and its pre-ingest check give a same-name PDF precedence over Illustrator only when the PDF passes the active ingestion rules. PDF sibling exclusions are reevaluated on future scans, including old saved sibling exclusions.
+
+Evidence: apps/bridge-agent/src/scanner-pdf-sibling.test.ts
+
+<!-- kb-decision {"id":"popdam3.illustrator-pdf-sibling-eligibility-eligible-pdfs-take-precedence-over-their-illustrator-siblings","kind":"incident","scope":"illustrator-pdf-sibling-eligibility","authority":"application","date":"2026-12-29","status":"settled","source":"docs/WORKER_LOGIC.md#4-filesystem-scanning-rules-no-silent-failures","terms":["Illustrator","PDF sibling","ingestion rules"],"bindings":[],"includes":["The bridge scan and its pre-ingest check give a same-name PDF precedence over Illustrator only when the PDF passes the active ingestion rules. PDF sibling exclusions are reevaluated on future scans, including old saved sibling exclusions."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### 4.1 Fail-Fast Root Validation
 At startup:
 - `stat()` every configured scan root.

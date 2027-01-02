@@ -564,12 +564,12 @@ export async function reportPdfBackfillProgress(
 
 // ── AI ignore list ──────────────────────────────────────────────────
 
-/** Load all permanently ignored .ai relative paths from the cloud DB. */
+/** Load permanent .ai ignores. PDF siblings are checked against current rules. */
 export async function loadAiIgnoreList(): Promise<Set<string>> {
   try {
     const data = await callApi("load-ai-ignore-list");
-    const ignores = (data.ignores as Array<{ relative_path: string }>) ?? [];
-    return new Set(ignores.map((r) => r.relative_path));
+    const ignores = (data.ignores as Array<{ relative_path: string; reason?: string }>) ?? [];
+    return new Set(ignores.filter((row) => row.reason !== "pdf_sibling").map((row) => row.relative_path));
   } catch (e) {
     logger.warn("Failed to load AI ignore list (proceeding without it)", { error: (e as Error).message });
     return new Set();
@@ -578,7 +578,7 @@ export async function loadAiIgnoreList(): Promise<Set<string>> {
 
 /**
  * Permanently mark an .ai file as ignored.
- * reason: 'pdf_sibling' | 'no_pdf_compat'
+ * Used for missing PDF compatibility or blank renders.
  * Fire-and-forget safe — caller should not rely on success.
  */
 export async function markAiIgnored(relativePath: string, reason: string): Promise<void> {
